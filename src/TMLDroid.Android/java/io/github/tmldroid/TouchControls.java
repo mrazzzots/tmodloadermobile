@@ -148,21 +148,23 @@ public class TouchControls extends FrameLayout {
     /** Called from managed code (via GameActivity) when the inventory opens or closes. */
     public void setInventory(boolean open) {
         inventory = open;
-        if (!open) setRightArmed(false);
     }
 
     // ---- taps on the game: one finger = mouse at the finger --------------------------------
     // Terraria polls the mouse once per frame, so a press must last at least a couple of frames
-    // to be seen; and the cursor has to arrive before the button goes down, or the click lands
-    // where the cursor was before. Done here instead of SDL's touch->mouse emulation so that
-    // it shares one button state with the sticks and buttons.
+    // to be seen, and the cursor has to arrive before the button goes down. Done here instead
+    // of SDL's touch->mouse emulation so it shares one button state with sticks and buttons.
+    //
+    // In the world the left button goes down with the finger (mine/attack while holding).
+    // With the inventory open a finger only points (the item under it is highlighted) and the
+    // left click happens when it is lifted; so you can rest a finger on a bag and press ПКМ to
+    // open it, like a real mouse - lifting that finger then does not click.
     private static final long MIN_PRESS_MS = 60, MOVE_FIRST_MS = 25;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
-    private boolean inventory, rightArmed, rightHeld, rightUsedWhileHeld;
-    private int tapPointer = -1, tapButton;
-    private boolean tapDown, tapReleasePending;
+    private boolean inventory, rightUsedDuringTap;
+    private int tapPointer = -1;
+    private boolean tapDown, tapReleasePending, tapPointing;
     private long tapDownAt;
-    private View rightButtonView;
 
     public void onGameTouch(MotionEvent e) {
         int i = e.getActionIndex();
@@ -171,21 +173,11 @@ public class TouchControls extends FrameLayout {
             case MotionEvent.ACTION_POINTER_DOWN: {
                 if (tapPointer != -1) return; // one finger drives the mouse
                 tapPointer = e.getPointerId(i);
-                final float x = e.getX(i), y = e.getY(i);
-                lastTouchX = x; lastTouchY = y;
-                // ПКМ armed (inventory) or held: this tap is a right click
-                boolean right = rightArmed || rightHeld;
-                if (rightHeld) rightUsedWhileHeld = true;
-                if (rightArmed && !rightHeld) setRightArmed(false);
-                tapButton = right ? MOUSE_BUTTON_RIGHT : MOUSE_BUTTON_LEFT;
-                tapDown = false; tapReleasePending = false;
-                SDLActivity.onNativeMouse(mouseState, MOUSE_ACTION_MOVE, x, y, false);
-                ui.postDelayed(() -> {
-                    if (tapPointer == -1 && !tapReleasePending) return;
-                    tapDown = true; tapDownAt = android.os.SystemClock.uptimeMillis();
-                    mouseButton(tapButton, true, lastTouchX, lastTouchY);
-                    if (tapReleasePending) releaseTapLater();
-                }, MOVE_FIRST_MS);
+                lastTouchX = e.getX(i); lastTouchY = e.getY(i);
+                tapDown = false; tapReleasePending = false; rightUsedDuringTap = false;
+                tapPointing = inventory;
+                SDLActivity.onNativeMouse(mouseState, MOUSE_ACTION_MOVE, lastTouchX, lastTouchY, false);
+                if (!tapPointing) ui.postDelayed(this::pressTap, MOVE_FIRST_MS);
                 break;
             }
             case MotionEvent.ACTION_MOVE: {
@@ -200,33 +192,36 @@ public class TouchControls extends FrameLayout {
             case MotionEvent.ACTION_POINTER_UP:
             case MotionEvent.ACTION_CANCEL:
                 if (tapPointer == -1) return;
-                if (e.getActionMasked() != MotionEvent.ACTION_CANCEL && e.getPointerId(i) != tapPointer) return;
+                boolean cancel = e.getActionMasked() == MotionEvent.ACTION_CANCEL;
+                if (!cancel && e.getPointerId(i) != tapPointer) return;
                 tapPointer = -1;
-                tapReleasePending = true;
-                if (tapDown) releaseTapLater();
+                if (tapPointing) {
+                    // inventory: click on lift, unless ПКМ was used on this spot
+                    if (!cancel && !rightUsedDuringTap) {
+                        tapReleasePending = true;
+                        pressTap();
+                    }
+                } else {
+                    tapReleasePending = true;
+                    if (tapDown) releaseTapLater();
+                }
                 break;
         }
     }
 
-    private void releaseTapLater() {
-        final int button = tapButton;
-        long held = android.os.SystemClock.uptimeMillis() - tapDownAt;
-        ui.postDelayed(() -> {
-            mouseButton(button, false, lastTouchX, lastTouchY);
-            tapDown = false; tapReleasePending = false;
-        }, Math.max(0, MIN_PRESS_MS - held));
+    private void pressTap() {
+        if (tapPointer == -1 && !tapReleasePending) return; // lifted and already handled
+        tapDown = true; tapDownAt = android.os.SystemClock.uptimeMillis();
+        mouseButton(MOUSE_BUTTON_LEFT, true, lastTouchX, lastTouchY);
+        if (tapReleasePending) releaseTapLater();
     }
 
-    private void setRightArmed(boolean armed) {
-        rightArmed = armed;
-        if (rightButtonView != null) {
-            rightButtonView.setAlpha(armed ? 1f : opacity);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setShape(GradientDrawable.OVAL);
-            bg.setColor(armed ? 0xC0B03030 : 0x80000000);
-            bg.setStroke(dp(1), 0xB0FFFFFF);
-            rightButtonView.setBackground(bg);
-        }
+    private void releaseTapLater() {
+        long held = android.os.SystemClock.uptimeMillis() - tapDownAt;
+        ui.postDelayed(() -> {
+            mouseButton(MOUSE_BUTTON_LEFT, false, lastTouchX, lastTouchY);
+            tapDown = false; tapReleasePending = false;
+        }, Math.max(0, MIN_PRESS_MS - held));
     }
 
     private void update() {
@@ -378,37 +373,27 @@ public class TouchControls extends FrameLayout {
     private View mouseRightButton() {
         TextView b = text("ПКМ", 12);
         styleButton(b);
-        rightButtonView = b;
         b.setOnTouchListener((v, e) -> {
             if (editTouch(v, e)) return true;
             switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    if (inventory) {
-                        // Inventory: ПКМ does not click by itself. Hold it and tap an item, or
-                        // tap ПКМ once (it lights up) and then tap the item.
-                        rightHeld = true; rightUsedWhileHeld = false;
-                        v.setAlpha(1f);
-                    } else {
-                        float x = lastTouchX >= 0 ? lastTouchX : getWidth() / 2f;
-                        float y = lastTouchY >= 0 ? lastTouchY : getHeight() / 2f;
-                        mouseButton(MOUSE_BUTTON_RIGHT, true, x, y);
-                        v.setAlpha(1f);
-                    }
+                case MotionEvent.ACTION_DOWN: {
+                    // a real button: right press where the cursor is (the finger resting on the
+                    // game, else the last touch / aim position); held as long as ПКМ is held
+                    if (tapPointer != -1) rightUsedDuringTap = true;
+                    float x = lastTouchX >= 0 ? lastTouchX : getWidth() / 2f;
+                    float y = lastTouchY >= 0 ? lastTouchY : getHeight() / 2f;
+                    mouseButton(MOUSE_BUTTON_RIGHT, true, x, y);
+                    v.setAlpha(1f);
                     break;
+                }
                 case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    if (rightHeld) {
-                        rightHeld = false;
-                        // a plain tap on ПКМ arms the next tap; tapping it again disarms
-                        if (!rightUsedWhileHeld && e.getActionMasked() == MotionEvent.ACTION_UP) setRightArmed(!rightArmed);
-                        else setRightArmed(false);
-                    } else if ((mouseState & MOUSE_BUTTON_RIGHT) != 0) {
-                        float x = lastTouchX >= 0 ? lastTouchX : getWidth() / 2f;
-                        float y = lastTouchY >= 0 ? lastTouchY : getHeight() / 2f;
-                        mouseButton(MOUSE_BUTTON_RIGHT, false, x, y);
-                        v.setAlpha(opacity);
-                    } else v.setAlpha(opacity);
+                case MotionEvent.ACTION_CANCEL: {
+                    final float x = lastTouchX >= 0 ? lastTouchX : getWidth() / 2f;
+                    final float y = lastTouchY >= 0 ? lastTouchY : getHeight() / 2f;
+                    ui.postDelayed(() -> mouseButton(MOUSE_BUTTON_RIGHT, false, x, y), 40);
+                    v.setAlpha(opacity);
                     break;
+                }
             }
             return true;
         });
