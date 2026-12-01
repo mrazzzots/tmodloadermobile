@@ -95,6 +95,14 @@ public class GameActivity extends SDLActivity {
     }
 
     @Override
+    protected void onPause() {
+        // leaving the app (home, app switch, screen off): save player + world, because Android
+        // may kill a 1.5 GB process in the background at any time
+        commands.add(TouchControls.CMD_SAVE);
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         handler.postDelayed(hideBars, 300);

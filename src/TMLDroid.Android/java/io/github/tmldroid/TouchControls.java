@@ -44,7 +44,7 @@ public class TouchControls extends FrameLayout {
     }
 
     /** Commands for managed code (polled by TMLDroid.GameState). */
-    public static final int CMD_MENU = 1, CMD_ZOOM_IN = 2, CMD_ZOOM_OUT = 3;
+    public static final int CMD_MENU = 1, CMD_ZOOM_IN = 2, CMD_ZOOM_OUT = 3, CMD_SAVE = 4;
 
     private final class Ctl {
         final String id, name;

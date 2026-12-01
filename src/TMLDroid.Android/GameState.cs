@@ -11,7 +11,49 @@ namespace TMLDroid;
 /// </summary>
 public static class GameState
 {
-    const int CmdMenu = 1, CmdZoomIn = 2, CmdZoomOut = 3;
+    const int CmdMenu = 1, CmdZoomIn = 2, CmdZoomOut = 3, CmdSave = 4;
+
+    static DateTime lastSave;
+
+    /// <summary>
+    /// Player + world save, as Terraria's own autosave does it: on a background thread while the
+    /// game loop goes on (here the loop is usually blocked by SDL while the app is paused).
+    /// </summary>
+    static void SaveNow(Assembly tml)
+    {
+        if (DateTime.UtcNow - lastSave < TimeSpan.FromSeconds(20)) { HostLog.Info("autosave: skipped (saved < 20 s ago)"); return; }
+        lastSave = DateTime.UtcNow;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            const BindingFlags S = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+            var main = tml.GetType("Terraria.Main")!;
+            var fileData = main.GetProperty("ActivePlayerFileData", S)?.GetValue(null)
+                           ?? main.GetField("ActivePlayerFileData", S)?.GetValue(null);
+            var savePlayer = tml.GetType("Terraria.Player")!.GetMethods(S)
+                .FirstOrDefault(m => m.Name == "SavePlayer" && m.GetParameters().Length >= 1);
+            if (fileData != null && savePlayer != null)
+            {
+                var ps = savePlayer.GetParameters();
+                var args = new object?[ps.Length];
+                args[0] = fileData;
+                for (int i = 1; i < ps.Length; i++) args[i] = ps[i].HasDefaultValue ? ps[i].DefaultValue : false;
+                savePlayer.Invoke(null, args);
+            }
+            var player = sw.ElapsedMilliseconds;
+
+            var saveWorld = tml.GetType("Terraria.IO.WorldFile")!.GetMethods(S)
+                .Where(m => m.Name == "SaveWorld" && m.GetParameters().All(p => p.ParameterType == typeof(bool)))
+                .OrderBy(m => m.GetParameters().Length).FirstOrDefault();
+            if (saveWorld != null)
+                saveWorld.Invoke(null, saveWorld.GetParameters().Select(p => p.HasDefaultValue ? p.DefaultValue : false).ToArray());
+            HostLog.Info($"autosave: player {player} ms, world {sw.ElapsedMilliseconds - player} ms");
+        }
+        catch (Exception e)
+        {
+            HostLog.Info("autosave failed: " + (e.InnerException ?? e).GetType().Name + ": " + (e.InnerException ?? e).Message);
+        }
+    }
 
     static long RssMb()
     {
@@ -61,6 +103,11 @@ public static class GameState
                             var z = Math.Clamp(before + (cmd == CmdZoomIn ? 0.1f : -0.1f), 1f, 2f);
                             zoom.SetValue(null, z);
                             HostLog.Info($"zoom: {before:0.00} -> {z:0.00}");
+                        }
+                        else if (cmd == CmdSave)
+                        {
+                            if (gameMenu == null || (bool)gameMenu.GetValue(null)!) continue; // nothing to save in menus
+                            SaveNow(tml);
                         }
                         else if (cmd == CmdMenu)
                         {
