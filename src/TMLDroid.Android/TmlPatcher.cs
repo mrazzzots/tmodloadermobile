@@ -13,7 +13,7 @@ namespace TMLDroid;
 /// </summary>
 public static class TmlPatcher
 {
-    public const int PatchVersion = 12;
+    public const int PatchVersion = 13;
 
     public sealed record Report(string File, int OsCalls, bool InstallVerifier);
 
@@ -161,6 +161,34 @@ public static class TmlPatcher
                     fix.Body.GetILProcessor().Emit(OpCodes.Ret);
                     log("TMLContentManager.TryFixFileCasings disabled (case-insensitive storage)");
                 }
+
+                // No Steam on Android: skip the Steam game-server login used for Workshop on GoG
+                // (it only fails with DllNotFound) and its error popup on every start.
+                var steam = module.GetType("Terraria.Social.Steam.SteamedWraps");
+                var tryInit = steam?.Methods.FirstOrDefault(m => m.Name == "TryInitViaGameServer" && m.HasBody);
+                if (tryInit != null && tryInit.ReturnType.FullName == "System.Boolean")
+                {
+                    tryInit.Body.Instructions.Clear();
+                    tryInit.Body.ExceptionHandlers.Clear();
+                    tryInit.Body.Variables.Clear();
+                    var il = tryInit.Body.GetILProcessor();
+                    il.Emit(OpCodes.Ldc_I4_0);
+                    il.Emit(OpCodes.Ret);
+                }
+                var steamInit = steam?.Methods.FirstOrDefault(m => m.Name == "Initialize" && m.HasBody);
+                int popups = 0;
+                if (steamInit != null)
+                    foreach (var ins in steamInit.Body.Instructions)
+                        if (ins.OpCode == OpCodes.Call && ins.Operand is MethodReference mr && mr.Name == "ShowFancyErrorMessage" && mr.Parameters.Count == 2)
+                        {
+                            // keep the stack balanced: drop (message, menu id)
+                            ins.OpCode = OpCodes.Pop; ins.Operand = null;
+                            steamInit.Body.GetILProcessor().InsertAfter(ins, Instruction.Create(OpCodes.Pop));
+                            popups++;
+                            break;
+                        }
+                if (tryInit != null || popups > 0)
+                    log($"SteamedWraps: game-server login skipped, {popups} startup popup removed");
             }
 
             asm.Write(path);
