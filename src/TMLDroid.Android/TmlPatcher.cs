@@ -13,7 +13,7 @@ namespace TMLDroid;
 /// </summary>
 public static class TmlPatcher
 {
-    public const int PatchVersion = 11;
+    public const int PatchVersion = 12;
 
     public sealed record Report(string File, int OsCalls, bool InstallVerifier);
 
@@ -33,6 +33,7 @@ public static class TmlPatcher
         int metadataCalls = 0;
         int modLoads = 0;
         int widened = 0;
+        bool genProbe = false;
         bool installPatched = false;
         using (var asm = AssemblyDefinition.ReadAssembly(orig, new ReaderParameters
                {
@@ -60,6 +61,7 @@ public static class TmlPatcher
             var resetColor = module.ImportReference(typeof(Compat.ConsoleCompat).GetMethod(nameof(Compat.ConsoleCompat.ResetColor))!);
 
             widened = WidenProtected(module);
+            if (rewriteCalls) genProbe = AddWorldGenProbe(module, log);
 
             foreach (var type in module.GetTypes())
             foreach (var method in type.Methods)
@@ -164,7 +166,7 @@ public static class TmlPatcher
             asm.Write(path);
         }
 
-        log($"patched {Path.GetFileName(path)}: {osCalls} calls rewritten (OS checks, GetEntryAssembly, console colours), {hooks} tML hooks made optional, {metadataCalls} metadata loads redirected, {modLoads} mod loads routed{(installPatched ? ", InstallVerifier.Startup replaced" : "")}, {widened} protected members widened");
+        log($"patched {Path.GetFileName(path)}: {osCalls} calls rewritten (OS checks, GetEntryAssembly, console colours), {hooks} tML hooks made optional, {metadataCalls} metadata loads redirected, {modLoads} mod loads routed{(installPatched ? ", InstallVerifier.Startup replaced" : "")}, {widened} protected members widened{(genProbe ? ", worldgen probe" : "")}");
         return new(path, osCalls, installPatched);
     }
 
@@ -177,6 +179,35 @@ public static class TmlPatcher
     /// which does honour the attribute. Virtual methods are left alone (override visibility).
     /// Reflection still sees these members as non-public.
     /// </summary>
+    /// <summary>GenPass.Apply -> WorldGenProbe.Before(this) ... WorldGenProbe.After(this) (diagnostics).</summary>
+    static bool AddWorldGenProbe(ModuleDefinition module, Action<string> log)
+    {
+        var pass = module.GetType("Terraria.WorldBuilding.GenPass");
+        var apply = pass?.Methods.FirstOrDefault(m => m.Name == "Apply" && m.HasBody && m.Parameters.Count == 2);
+        if (apply == null) { log("worldgen probe: GenPass.Apply not found"); return false; }
+        var before = module.ImportReference(typeof(Compat.WorldGenProbe).GetMethod(nameof(Compat.WorldGenProbe.Before))!);
+        var after = module.ImportReference(typeof(Compat.WorldGenProbe).GetMethod(nameof(Compat.WorldGenProbe.After))!);
+        var il = apply.Body.GetILProcessor();
+        foreach (var ret in apply.Body.Instructions.Where(i => i.OpCode == OpCodes.Ret).ToList())
+        {
+            // retarget branches to the ret onto the inserted ldarg.0
+            var ld = il.Create(OpCodes.Ldarg_0);
+            il.InsertBefore(ret, ld);
+            il.InsertBefore(ret, il.Create(OpCodes.Call, after));
+            foreach (var i in apply.Body.Instructions)
+                if (i.Operand == ret && i != ld) i.Operand = ld;
+            foreach (var h in apply.Body.ExceptionHandlers)
+            {
+                if (h.HandlerEnd == ret) h.HandlerEnd = ld;
+                if (h.TryEnd == ret) h.TryEnd = ld;
+            }
+        }
+        var first = apply.Body.Instructions[0];
+        il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(first, il.Create(OpCodes.Call, before));
+        return true;
+    }
+
     static int WidenProtected(ModuleDefinition module)
     {
         int n = 0;
