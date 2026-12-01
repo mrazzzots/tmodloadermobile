@@ -171,9 +171,9 @@ public static class TmlPatcher
                     tryInit.Body.Instructions.Clear();
                     tryInit.Body.ExceptionHandlers.Clear();
                     tryInit.Body.Variables.Clear();
-                    var il = tryInit.Body.GetILProcessor();
-                    il.Emit(OpCodes.Ldc_I4_0);
-                    il.Emit(OpCodes.Ret);
+                    var tryIl = tryInit.Body.GetILProcessor();
+                    tryIl.Emit(OpCodes.Ldc_I4_0);
+                    tryIl.Emit(OpCodes.Ret);
                 }
                 var steamInit = steam?.Methods.FirstOrDefault(m => m.Name == "Initialize" && m.HasBody);
                 int popups = 0;
