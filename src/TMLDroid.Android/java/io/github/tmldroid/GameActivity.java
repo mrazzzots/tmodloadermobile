@@ -59,9 +59,13 @@ public class GameActivity extends SDLActivity {
             }
         });
         if (mSurface != null) {
-            // keep SDL's own touch handling, but remember the last position for the right-click button
+            // Taps on the game itself become mouse clicks (see TouchControls.onGameTouch); other
+            // input sources (mouse, stylus hover, gamepad) still go to SDL.
             mSurface.setOnTouchListener((v, e) -> {
-                if (controls != null) controls.onGameTouch(e);
+                if (controls != null && e.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)) {
+                    controls.onGameTouch(e);
+                    return true;
+                }
                 return mSurface.onTouch(v, e);
             });
         }
@@ -137,6 +141,14 @@ public class GameActivity extends SDLActivity {
     public static int pollCommand() {
         Integer c = commands.poll();
         return c == null ? 0 : c;
+    }
+
+    /** Called from managed code (TMLDroid.GameState) when the inventory opens or closes. */
+    public static void setInventory(final boolean open) {
+        final SDLActivity activity = mSingleton;
+        final TouchControls c = controls;
+        if (activity == null || c == null) return;
+        activity.runOnUiThread(() -> c.setInventory(open));
     }
 
     /** Called from managed code (TMLDroid.GameState) when Terraria enters or leaves a world. */

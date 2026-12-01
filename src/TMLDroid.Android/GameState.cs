@@ -36,12 +36,13 @@ public static class GameState
         var zoom = main?.GetField("GameZoomTarget", BindingFlags.Public | BindingFlags.Static);
         var queue = main?.GetMethod("QueueMainThreadAction", BindingFlags.Public | BindingFlags.Static, [typeof(Action)]);
         var frameRate = main?.GetField("frameRate", BindingFlags.Public | BindingFlags.Static);
+        var inventory = main?.GetField("playerInventory", BindingFlags.Public | BindingFlags.Static);
         var openOptions = tml.GetType("Terraria.IngameOptions")?.GetMethod("Open", BindingFlags.Public | BindingFlags.Static, Type.EmptyTypes);
         HostLog.Info($"GameState: loaded={loaded != null} gameMenu={gameMenu != null} zoom={zoom != null} queue={queue != null} options={openOptions != null}");
 
         new Thread(() =>
         {
-            bool? last = null;
+            bool? last = null, lastInv = null;
             int tick = 0;
             while (true)
             {
@@ -70,6 +71,12 @@ public static class GameState
                         }
                     }
 
+                    if (inventory != null)
+                    {
+                        var inv = !(bool)gameMenu!.GetValue(null)! && (bool)inventory.GetValue(null)!;
+                        if (inv != lastInv) { NotifyInventory(inv); lastInv = inv; }
+                    }
+
                     if (++tick % 5 != 0 || gameMenu == null) continue;
                     var inGame = !(bool)gameMenu.GetValue(null)!;
                     if (inGame && tick % 600 == 0) // every 30 s in a world
@@ -88,7 +95,7 @@ public static class GameState
         }) { IsBackground = true, Name = "TMLDroid state" }.Start();
     }
 
-    static IntPtr cls, notifyMethod, pollMethod;
+    static IntPtr cls, notifyMethod, pollMethod, inventoryMethod;
 
     static void EnsureClass()
     {
@@ -98,12 +105,19 @@ public static class GameState
         cls = JNIEnv.FindClass("io/github/tmldroid/GameActivity");
         notifyMethod = JNIEnv.GetStaticMethodID(cls, "setInGame", "(Z)V");
         pollMethod = JNIEnv.GetStaticMethodID(cls, "pollCommand", "()I");
+        inventoryMethod = JNIEnv.GetStaticMethodID(cls, "setInventory", "(Z)V");
     }
 
     static void Notify(bool inGame)
     {
         EnsureClass();
         JNIEnv.CallStaticVoidMethod(cls, notifyMethod, new JValue(inGame));
+    }
+
+    static void NotifyInventory(bool open)
+    {
+        EnsureClass();
+        JNIEnv.CallStaticVoidMethod(cls, inventoryMethod, new JValue(open));
     }
 
     static int Poll()
