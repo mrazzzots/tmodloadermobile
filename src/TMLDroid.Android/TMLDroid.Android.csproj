@@ -13,8 +13,8 @@
 
     <ApplicationId>io.github.tmldroid</ApplicationId>
     <ApplicationTitle>TMLDroid</ApplicationTitle>
-    <ApplicationVersion>2</ApplicationVersion>
-    <ApplicationDisplayVersion>0.2.0</ApplicationDisplayVersion>
+    <ApplicationVersion>3</ApplicationVersion>
+    <ApplicationDisplayVersion>0.2.1</ApplicationDisplayVersion>
 
     <TmlAndroidRid Condition="'$(TmlAndroidRid)' == ''">android-arm64</TmlAndroidRid>
     <RuntimeIdentifiers>$(TmlAndroidRid)</RuntimeIdentifiers>

@@ -100,6 +100,9 @@ public class TouchControls extends FrameLayout {
         add(game, "next", "Слот ▶", wheelButton("\u25B6", -1), 40, 0.315f, 0.80f);
         add(game, "throw", "Выбросить", keyButton("Выбр.", KeyEvent.KEYCODE_T, 9), 40, 0.37f, 0.80f);
 
+        // user-made buttons (editor "+ Кнопка"): any key, e.g. a mod's hotkey
+        loadCustom();
+
         // ---- always visible, top centre ----
         add(meta, "menu", "Меню", actionButton("Меню", () -> command.accept(CMD_MENU), 10, false), 40, 0.40f, 0.06f);
         add(meta, "zoomout", "Масштаб −", actionButton("−", () -> command.accept(CMD_ZOOM_OUT), 18, false), 40, 0.44f, 0.06f);
@@ -122,7 +125,9 @@ public class TouchControls extends FrameLayout {
         bg.setCornerRadius(dp(10));
         editorBar.setBackground(bg);
         editorInfo = text("", 12);
-        editorBar.addView(editorInfo, new LinearLayout.LayoutParams(dp(180), LayoutParams.WRAP_CONTENT));
+        editorBar.addView(editorInfo, new LinearLayout.LayoutParams(dp(140), LayoutParams.WRAP_CONTENT));
+        editorBar.addView(barButton("+ Кнопка", this::addCustomDialog));
+        editorBar.addView(barButton("Удалить", this::deleteSelected));
         editorBar.addView(barButton("Размер −", () -> resizeSelected(0.9f)));
         editorBar.addView(barButton("Размер +", () -> resizeSelected(1.1f)));
         editorBar.addView(barButton("Прозр. −", () -> setOpacity(opacity - 0.1f)));
@@ -278,6 +283,121 @@ public class TouchControls extends FrameLayout {
         List<Ctl> l = new ArrayList<>(game);
         l.addAll(meta);
         return l;
+    }
+
+    // ------------------------------------------------------------------ custom buttons
+
+    /** Keys a custom button can press: name shown in the picker -> Android keycode. */
+    private static final String[] KEY_NAMES;
+    private static final int[] KEY_CODES;
+    static {
+        List<String> n = new ArrayList<>();
+        List<Integer> k = new ArrayList<>();
+        for (char ch = 'A'; ch <= 'Z'; ch++) { n.add(String.valueOf(ch)); k.add(KeyEvent.KEYCODE_A + (ch - 'A')); }
+        for (int d = 0; d <= 9; d++) { n.add(String.valueOf(d)); k.add(KeyEvent.KEYCODE_0 + d); }
+        for (int f = 1; f <= 12; f++) { n.add("F" + f); k.add(KeyEvent.KEYCODE_F1 + f - 1); }
+        Object[][] more = {
+            {"Пробел", KeyEvent.KEYCODE_SPACE}, {"Enter", KeyEvent.KEYCODE_ENTER}, {"Tab", KeyEvent.KEYCODE_TAB},
+            {"Esc", KeyEvent.KEYCODE_ESCAPE}, {"Shift", KeyEvent.KEYCODE_SHIFT_LEFT}, {"Ctrl", KeyEvent.KEYCODE_CTRL_LEFT},
+            {"Alt", KeyEvent.KEYCODE_ALT_LEFT}, {"Insert", KeyEvent.KEYCODE_INSERT}, {"Delete", KeyEvent.KEYCODE_FORWARD_DEL},
+            {"Home", KeyEvent.KEYCODE_MOVE_HOME}, {"End", KeyEvent.KEYCODE_MOVE_END}, {"Page Up", KeyEvent.KEYCODE_PAGE_UP},
+            {"Page Down", KeyEvent.KEYCODE_PAGE_DOWN}, {"↑", KeyEvent.KEYCODE_DPAD_UP}, {"↓", KeyEvent.KEYCODE_DPAD_DOWN},
+            {"←", KeyEvent.KEYCODE_DPAD_LEFT}, {"→", KeyEvent.KEYCODE_DPAD_RIGHT}, {"`", KeyEvent.KEYCODE_GRAVE},
+            {"-", KeyEvent.KEYCODE_MINUS}, {"=", KeyEvent.KEYCODE_EQUALS}, {"[", KeyEvent.KEYCODE_LEFT_BRACKET},
+            {"]", KeyEvent.KEYCODE_RIGHT_BRACKET}, {"\\", KeyEvent.KEYCODE_BACKSLASH}, {";", KeyEvent.KEYCODE_SEMICOLON},
+            {"'", KeyEvent.KEYCODE_APOSTROPHE}, {",", KeyEvent.KEYCODE_COMMA}, {".", KeyEvent.KEYCODE_PERIOD},
+            {"/", KeyEvent.KEYCODE_SLASH},
+        };
+        for (int d = 0; d <= 9; d++) { n.add("Num " + d); k.add(KeyEvent.KEYCODE_NUMPAD_0 + d); }
+        for (Object[] m : more) { n.add((String) m[0]); k.add((Integer) m[1]); }
+        KEY_NAMES = n.toArray(new String[0]);
+        KEY_CODES = new int[k.size()];
+        for (int i = 0; i < KEY_CODES.length; i++) KEY_CODES[i] = k.get(i);
+    }
+
+    private static String keyName(int code) {
+        for (int i = 0; i < KEY_CODES.length; i++) if (KEY_CODES[i] == code) return KEY_NAMES[i];
+        return "?";
+    }
+
+    /** prefs "custom": one button per line, "id\tlabel\tkeycode". */
+    private void loadCustom() {
+        String all = prefs.getString("custom", "");
+        for (String line : all.split("\n")) {
+            String[] f = line.split("\t");
+            if (f.length != 3) continue;
+            try { addCustom(f[0], f[1], Integer.parseInt(f[2])); } catch (NumberFormatException ignored) { }
+        }
+    }
+
+    private void saveCustom() {
+        StringBuilder sb = new StringBuilder();
+        for (Ctl c : game) {
+            if (!c.id.startsWith("c_")) continue;
+            String[] meta = (String[]) c.view.getTag(R_TAG_CUSTOM);
+            sb.append(c.id).append('\t').append(meta[0]).append('\t').append(meta[1]).append('\n');
+        }
+        prefs.edit().putString("custom", sb.toString()).apply();
+    }
+
+    private static final int R_TAG_CUSTOM = 0x7f0f00c1; // any id: view tag key for (label, keycode)
+
+    private Ctl addCustom(String id, String label, int keycode) {
+        int sp = label.length() <= 3 ? 14 : label.length() <= 6 ? 11 : 9;
+        View v = keyButton(label, keycode, sp);
+        v.setTag(R_TAG_CUSTOM, new String[] { label, String.valueOf(keycode) });
+        add(game, id, label + " (" + keyName(keycode) + ")", v, 48, 0.5f, 0.45f);
+        return game.get(game.size() - 1);
+    }
+
+    private void addCustomDialog() {
+        Context ctx = getContext();
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        final android.widget.EditText name = new android.widget.EditText(ctx);
+        name.setHint("Надпись (например, Рецепты)");
+        name.setSingleLine(true);
+        box.addView(name);
+        TextView hint = new TextView(ctx);
+        hint.setText("Клавиша, которую нажимает кнопка. Для мода посмотрите или назначьте её в игре: Настройки → Управление → клавиши модов.");
+        hint.setPadding(0, dp(12), 0, dp(4));
+        box.addView(hint);
+        final android.widget.Spinner keys = new android.widget.Spinner(ctx);
+        keys.setAdapter(new android.widget.ArrayAdapter<>(ctx, android.R.layout.simple_spinner_dropdown_item, KEY_NAMES));
+        box.addView(keys);
+        new android.app.AlertDialog.Builder(ctx)
+            .setTitle("Новая кнопка")
+            .setView(box)
+            .setPositiveButton("Добавить", (d, w) -> {
+                int code = KEY_CODES[keys.getSelectedItemPosition()];
+                String label = name.getText().toString().replace('\t', ' ').replace('\n', ' ').trim();
+                if (label.isEmpty()) label = keyName(code);
+                if (label.length() > 12) label = label.substring(0, 12);
+                Ctl c = addCustom("c_" + System.currentTimeMillis(), label, code);
+                saveCustom();
+                selected = c;
+                showSelected();
+                layoutControls();
+                update();
+            })
+            .setNegativeButton("Отмена", null)
+            .show();
+    }
+
+    private void deleteSelected() {
+        if (selected == null || !selected.id.startsWith("c_")) {
+            editorInfo.setText("Удалять можно только свои кнопки");
+            return;
+        }
+        Ctl c = selected;
+        selected = null;
+        game.remove(c);
+        removeView(c.view);
+        prefs.edit().remove(c.id + ".x").remove(c.id + ".y").remove(c.id + ".s").apply();
+        saveCustom();
+        editorInfo.setText("Кнопка удалена");
+        update();
     }
 
     // ------------------------------------------------------------------ layout
