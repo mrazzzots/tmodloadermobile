@@ -11,7 +11,7 @@ namespace TMLDroid.Compat;
 /// </summary>
 public static class WorldGenProbe
 {
-    static Func<int, int, int>? cell; // 0 = air, 1 = solid tile, 2 = liquid without tile
+    static Func<int, int, int>? cell; // 0 = no tile, 1 = tile
     static Func<int>? maxX, maxY;
     static bool broken;
     static readonly Stopwatch sw = new();
@@ -52,19 +52,17 @@ public static class WorldGenProbe
         var indexer = tileField.FieldType.GetProperty("Item", [typeof(int), typeof(int)])!.GetMethod!;
         var x = Expression.Parameter(typeof(int)); var y = Expression.Parameter(typeof(int));
         var t = Expression.Variable(tileType);
-        var hasTile = Expression.Property(t, "HasTile");
-        var liquid = Expression.Property(t, "LiquidAmount");
+        // LiquidAmount is a ref-returning property (byte&), which expression trees cannot read;
+        // HasTile alone is enough to see holes appear.
         var body = Expression.Block(typeof(int), [t],
             Expression.Assign(t, Expression.Call(Expression.Field(null, tileField), indexer, x, y)),
-            Expression.Condition(hasTile, Expression.Constant(1),
-                Expression.Condition(Expression.GreaterThan(Expression.Convert(liquid, typeof(int)), Expression.Constant(0)),
-                    Expression.Constant(2), Expression.Constant(0))));
+            Expression.Condition(Expression.Property(t, "HasTile"), Expression.Constant(1), Expression.Constant(0)));
         cell = Expression.Lambda<Func<int, int, int>>(body, x, y).Compile();
         maxX = Expression.Lambda<Func<int>>(Expression.Field(null, main.GetField("maxTilesX")!)).Compile();
         maxY = Expression.Lambda<Func<int>>(Expression.Field(null, main.GetField("maxTilesY")!)).Compile();
     }
 
-    /// <summary>Dry air cells within 12 tiles under the first solid tile, every 4th column.</summary>
+    /// <summary>Cells without a tile within 12 tiles under the first solid tile, every 4th column.</summary>
     static long Count()
     {
         int w = maxX!(), h = maxY!();
