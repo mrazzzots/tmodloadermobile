@@ -11,6 +11,7 @@ namespace TMLDroid;
 /// <summary>Launcher: import TMLDroid.zip, start the game, share logs.</summary>
 [Activity(
     Label = "TMLDroid",
+    Icon = "@mipmap/ic_launcher",
     Name = "io.github.tmldroid.MainActivity",
     MainLauncher = true,
     Exported = true,
@@ -21,50 +22,150 @@ public class MainActivity : Activity
     const int PickZip = 1;
     const int PickMods = 2;
 
-    TextView status = null!;
+    // ---- look ----
+    static readonly Android.Graphics.Color Bg = Android.Graphics.Color.ParseColor("#0E1116");
+    static readonly Android.Graphics.Color Card = Android.Graphics.Color.ParseColor("#1A1F27");
+    static readonly Android.Graphics.Color Accent = Android.Graphics.Color.ParseColor("#3FA34D");
+    static readonly Android.Graphics.Color Text = Android.Graphics.Color.ParseColor("#ECEFF3");
+    static readonly Android.Graphics.Color Muted = Android.Graphics.Color.ParseColor("#97A2AE");
+    static readonly Android.Graphics.Color Warn = Android.Graphics.Color.ParseColor("#E0B050");
+
+    TextView status = null!; // progress / result of the last action
+    TextView infoTerraria = null!, infoImported = null!, infoSize = null!, infoMods = null!, infoNote = null!;
+    LinearLayout infoCard = null!;
     Button importButton = null!, finishButton = null!, playButton = null!, shareButton = null!, modsButton = null!;
     bool busy;
+
+    int Dp(float v) => (int)(v * Resources!.DisplayMetrics!.Density + 0.5f);
+
+    Android.Graphics.Drawables.GradientDrawable Rounded(Android.Graphics.Color fill, float radiusDp, Android.Graphics.Color? stroke = null)
+    {
+        var d = new Android.Graphics.Drawables.GradientDrawable();
+        d.SetColor(fill);
+        d.SetCornerRadius(Dp(radiusDp));
+        if (stroke is { } s) d.SetStroke(Dp(1), s);
+        return d;
+    }
+
+    TextView Label(string text, float size, Android.Graphics.Color color, bool bold = false)
+    {
+        var t = new TextView(this) { Text = text, TextSize = size };
+        t.SetTextColor(color);
+        if (bold) t.SetTypeface(Android.Graphics.Typeface.DefaultBold, Android.Graphics.TypefaceStyle.Bold);
+        return t;
+    }
+
+    Button MakeButton(string text, bool primary)
+    {
+        var b = new Button(this) { Text = text, TextSize = primary ? 18f : 15f };
+        b.SetAllCaps(false);
+        b.SetTextColor(primary ? Android.Graphics.Color.White : Text);
+        b.Background = Rounded(primary ? Accent : Card, 14, primary ? null : Android.Graphics.Color.ParseColor("#2C3440"));
+        b.StateListAnimator = null;
+        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(primary ? 60 : 50));
+        lp.SetMargins(0, Dp(primary ? 16 : 6), 0, Dp(primary ? 10 : 6));
+        b.LayoutParameters = lp;
+        return b;
+    }
+
+    TextView Section(string text)
+    {
+        var t = Label(text.ToUpperInvariant(), 12f, Muted, bold: true);
+        t.LetterSpacing = 0.08f;
+        t.SetPadding(Dp(4), Dp(18), 0, Dp(4));
+        return t;
+    }
+
+    (LinearLayout row, TextView value) InfoRow(string name)
+    {
+        var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        row.SetPadding(0, Dp(4), 0, Dp(4));
+        var n = Label(name, 14f, Muted);
+        n.LayoutParameters = new LinearLayout.LayoutParams(Dp(96), ViewGroup.LayoutParams.WrapContent);
+        var v = Label("—", 14f, Text);
+        v.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+        row.AddView(n);
+        row.AddView(v);
+        return (row, v);
+    }
+
+    string AppVersion => PackageManager!.GetPackageInfo(PackageName!, 0)!.VersionName ?? "?";
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        Window!.SetStatusBarColor(Bg);
+        Window.SetNavigationBarColor(Bg);
 
         var root = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        root.SetPadding(48, 48, 48, 48);
+        root.SetPadding(Dp(20), Dp(20), Dp(20), Dp(28));
 
-        var title = new TextView(this) { Text = "TMLDroid", TextSize = 26f };
-        var subtitle = new TextView(this)
-        {
-            Text = "tModLoader на Android. Нужны файлы из вашей купленной копии Terraria (docs/FILE_IMPORT.md).",
-            TextSize = 13f,
-        };
-        status = new TextView(this) { TextSize = 14f };
-        status.SetPadding(0, 32, 0, 32);
+        // header: name + version chip
+        var header = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        header.SetGravity(GravityFlags.CenterVertical);
+        header.AddView(Label("TMLDroid", 28f, Text, bold: true));
+        var chip = Label("v" + AppVersion, 12f, Accent, bold: true);
+        chip.Background = Rounded(Android.Graphics.Color.ParseColor("#1E3323"), 10);
+        chip.SetPadding(Dp(8), Dp(2), Dp(8), Dp(2));
+        var chipLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
+        chipLp.SetMargins(Dp(10), Dp(4), 0, 0);
+        chip.LayoutParameters = chipLp;
+        header.AddView(chip);
+        root.AddView(header);
+        root.AddView(Label("tModLoader и моды на Android", 14f, Muted));
 
-        importButton = new Button(this) { Text = "Импортировать TMLDroid.zip" };
-        finishButton = new Button(this) { Text = "Завершить импорт (без повторного копирования)" };
+        // game card
+        infoCard = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        infoCard.Background = Rounded(Card, 16);
+        infoCard.SetPadding(Dp(16), Dp(12), Dp(16), Dp(12));
+        var cardLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        cardLp.SetMargins(0, Dp(18), 0, 0);
+        infoCard.LayoutParameters = cardLp;
+        (var r1, infoTerraria) = InfoRow("Terraria");
+        (var r2, infoImported) = InfoRow("Импорт");
+        (var r3, infoSize) = InfoRow("Файлы");
+        (var r4, infoMods) = InfoRow("Моды");
+        infoCard.AddView(r1); infoCard.AddView(r2); infoCard.AddView(r3); infoCard.AddView(r4);
+        infoNote = Label("", 13f, Warn);
+        infoNote.SetPadding(0, Dp(6), 0, 0);
+        infoCard.AddView(infoNote);
+        root.AddView(infoCard);
+
+        playButton = MakeButton("▶  Играть", primary: true);
+        playButton.Click += (_, _) => Play();
+        root.AddView(playButton);
+
+        status = Label("", 13f, Muted);
+        status.SetPadding(Dp(4), 0, Dp(4), 0);
+        root.AddView(status);
+
+        root.AddView(Section("Файлы"));
+        importButton = MakeButton("Импортировать TMLDroid.zip", primary: false);
+        importButton.Click += (_, _) => PickArchive();
+        finishButton = MakeButton("Завершить импорт без повторного копирования", primary: false);
         finishButton.Click += (_, _) => RunBusy("Завершение импорта", () =>
         {
             var summary = Importer.Finish(0, 0, Status);
             return $"Готово: {summary.Files} файлов, Terraria {summary.TerrariaVersion}.";
         });
-        playButton = new Button(this) { Text = "Играть" };
-        modsButton = new Button(this) { Text = "Добавить моды (.tmod)" };
+        modsButton = MakeButton("Добавить моды (.tmod)", primary: false);
         modsButton.Click += (_, _) => PickModFiles();
-        shareButton = new Button(this) { Text = "Поделиться логами" };
-        importButton.Click += (_, _) => PickArchive();
-        playButton.Click += (_, _) => Play();
-        shareButton.Click += (_, _) => ShareLogs();
-
-        root.AddView(title);
-        root.AddView(subtitle);
-        root.AddView(status);
         root.AddView(importButton);
         root.AddView(finishButton);
-        root.AddView(playButton);
         root.AddView(modsButton);
+
+        root.AddView(Section("Помощь"));
+        shareButton = MakeButton("Поделиться логами", primary: false);
+        shareButton.Click += (_, _) => ShareLogs();
         root.AddView(shareButton);
+
+        var footer = Label("Неофициальный проект. Нужны файлы вашей купленной копии Terraria и tModLoader; " +
+                           "приложение их не содержит. Terraria® — товарный знак Re-Logic.", 11f, Muted);
+        footer.SetPadding(Dp(4), Dp(20), Dp(4), 0);
+        root.AddView(footer);
+
         var scroll = new ScrollView(this);
+        scroll.SetBackgroundColor(Bg);
         scroll.AddView(root);
         scroll.SetOnApplyWindowInsetsListener(new InsetsPadding(0)); // Android 15+ edge-to-edge
         SetContentView(scroll);
@@ -77,32 +178,42 @@ public class MainActivity : Activity
         var summary = Importer.Load();
         if (summary == null)
         {
-            status.Text = "Файлы игры не импортированы.\n\nСоберите TMLDroid.zip на ПК (tModLoader/, Terraria/Terraria.exe + Content/, Mods/) и нажмите «Импортировать».";
+            infoTerraria.Text = "не импортирована";
+            infoImported.Text = "—";
+            infoSize.Text = "—";
+            infoMods.Text = InstalledMods();
+            infoNote.SetTextColor(Muted);
+            infoNote.Text = Importer.CanFinish
+                ? "Файлы распакованы, но импорт не завершён — нажмите «Завершить импорт»."
+                : "Соберите TMLDroid.zip на ПК (tModLoader/, Terraria/Terraria.exe + Content/, Mods/) и нажмите «Импортировать».";
             playButton.Enabled = false;
+            playButton.Alpha = 0.4f;
         }
         else
         {
-            status.Text = $"Импортировано {summary.ImportedAt:dd.MM.yyyy HH:mm}\n" +
-                          $"Terraria: {summary.TerrariaVersion}\n" +
-                          $"Файлов: {summary.Files}, {summary.Bytes >> 20} МБ\n" +
-                          $"Моды: {InstalledMods()}\n" +
-                          (summary.PatchVersion != TmlPatcher.PatchVersion ? "Патчи tModLoader устарели — обновятся при запуске.\n" : "") +
-                          "\nПервый запуск без включённых модов; Calamity включается в меню «Моды».";
+            infoTerraria.Text = summary.TerrariaVersion;
+            infoImported.Text = summary.ImportedAt.ToString("dd.MM.yyyy HH:mm");
+            infoSize.Text = $"{summary.Files} шт., {summary.Bytes >> 20} МБ";
+            infoMods.Text = InstalledMods();
+            infoNote.SetTextColor(Warn);
+            infoNote.Text = summary.PatchVersion != TmlPatcher.PatchVersion ? "Патчи tModLoader обновятся при запуске (около минуты)." : "";
+            infoNote.Visibility = infoNote.Text!.Length == 0 ? ViewStates.Gone : ViewStates.Visible;
             playButton.Enabled = !busy;
+            playButton.Alpha = busy ? 0.4f : 1f;
         }
+        if (summary == null) infoNote.Visibility = ViewStates.Visible;
         importButton.Enabled = !busy;
         modsButton.Enabled = !busy && summary != null;
+        modsButton.Alpha = modsButton.Enabled ? 1f : 0.4f;
         finishButton.Visibility = Importer.CanFinish ? ViewStates.Visible : ViewStates.Gone;
         finishButton.Enabled = !busy;
-        if (summary == null && Importer.CanFinish)
-            status.Text = "Файлы распакованы, но импорт не завершён. Нажмите «Завершить импорт».";
     }
 
     static string InstalledMods()
     {
         if (!Directory.Exists(Paths.SavesMods)) return "нет";
         var names = Directory.EnumerateFiles(Paths.SavesMods, "*.tmod").Select(Path.GetFileNameWithoutExtension).OrderBy(n => n).ToArray();
-        return names.Length == 0 ? "нет" : string.Join(", ", names);
+        return names.Length == 0 ? "нет" : string.Join("\n", names);
     }
 
     void PickModFiles()
@@ -232,14 +343,23 @@ public class MainActivity : Activity
         AppendTail(sb, "tModLoader Natives.log", Path.Combine(Paths.TmlLogs, "Natives.log"), 50);
         AppendExitReasons(sb);
         AppendLogcat(sb);
-        var text = sb.ToString();
-        if (text.Length > 400_000) text = text[^400_000..];
+        // As a file: a long report does not fit into an Intent extra (Binder limit ~1 MB).
+        var dir = Path.Combine(CacheDir!.AbsolutePath, "share");
+        Directory.CreateDirectory(dir);
+        foreach (var old in Directory.EnumerateFiles(dir)) { try { File.Delete(old); } catch { } }
+        var name = $"TMLDroid-log-{DateTime.Now:yyyyMMdd-HHmmss}.txt";
+        File.WriteAllText(Path.Combine(dir, name), sb.ToString());
+        var uri = Android.Net.Uri.Parse($"content://io.github.tmldroid.logs/{name}")!;
 
         var send = new Intent(Intent.ActionSend);
         send.SetType("text/plain");
         send.PutExtra(Intent.ExtraSubject, "TMLDroid logs");
-        send.PutExtra(Intent.ExtraText, text);
-        StartActivity(Intent.CreateChooser(send, "Поделиться логами"));
+        send.PutExtra(Intent.ExtraStream, uri);
+        send.ClipData = ClipData.NewRawUri(name, uri);
+        send.AddFlags(ActivityFlags.GrantReadUriPermission);
+        var chooser = Intent.CreateChooser(send, "Поделиться логами")!;
+        chooser.AddFlags(ActivityFlags.GrantReadUriPermission);
+        StartActivity(chooser);
     }
 
     /// <summary>Why previous processes of this app died (native crash, ANR, low memory...). API 30+.</summary>
@@ -355,13 +475,13 @@ public class MainActivity : Activity
             catch (Exception e)
             {
                 HostLog.Error(what + " failed", e);
-                message = $"Ошибка: {e.Message}\n\nНажмите «Поделиться логами» и пришлите их.";
+                message = $"Ошибка: {e.Message}\nНажмите «Поделиться логами» и пришлите их.";
             }
             RunOnUiThread(() =>
             {
                 busy = false;
                 Refresh();
-                status.Text = message + "\n\n" + status.Text;
+                status.Text = message;
                 if (ok) then?.Invoke();
             });
         });

@@ -12,6 +12,11 @@
       android:hardwareAccelerated="true"
       android:largeHeap="true"
       android:extractNativeLibs="true">
+    <provider
+        android:name="io.github.tmldroid.LogProvider"
+        android:authorities="io.github.tmldroid.logs"
+        android:exported="false"
+        android:grantUriPermissions="true" />
     <activity
         android:name="io.github.tmldroid.GameActivity"
         android:exported="false"
