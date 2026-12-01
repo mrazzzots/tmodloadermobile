@@ -13,8 +13,8 @@
 
     <ApplicationId>io.github.tmldroid</ApplicationId>
     <ApplicationTitle>TMLDroid</ApplicationTitle>
-    <ApplicationVersion>4</ApplicationVersion>
-    <ApplicationDisplayVersion>0.2.2</ApplicationDisplayVersion>
+    <ApplicationVersion>5</ApplicationVersion>
+    <ApplicationDisplayVersion>0.2.3</ApplicationDisplayVersion>
 
     <TmlAndroidRid Condition="'$(TmlAndroidRid)' == ''">android-arm64</TmlAndroidRid>
     <RuntimeIdentifiers>$(TmlAndroidRid)</RuntimeIdentifiers>
@@ -67,6 +67,7 @@
 
   <!-- SDL2 Java glue + our activity -->
   <ItemGroup>
+    <AndroidEnvironment Include="environment.txt" />
     <AndroidJavaSource Include="$(TmlJavaDir)**/*.java" Bind="false" />
     <AndroidJavaSource Update="java/**/*.java" Bind="false" />
   </ItemGroup>

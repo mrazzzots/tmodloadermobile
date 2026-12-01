@@ -14,6 +14,8 @@ public static class GameState
     const int CmdMenu = 1, CmdZoomIn = 2, CmdZoomOut = 3, CmdSave = 4;
 
     static DateTime lastSave;
+    static int lastGen0, lastGen1;
+    static double lastPauseMs;
 
     /// <summary>
     /// Player + world save, as Terraria's own autosave does it: on a background thread while the
@@ -127,7 +129,14 @@ public static class GameState
                     if (++tick % 5 != 0 || gameMenu == null) continue;
                     var inGame = !(bool)gameMenu.GetValue(null)!;
                     if (inGame && tick % 600 == 0) // every 30 s in a world
-                        HostLog.Info($"perf: {frameRate?.GetValue(null) ?? "?"} fps, RSS {RssMb()} MB, GC heap {GC.GetTotalMemory(false) >> 20} MB");
+                    {
+                        int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1);
+                        double pause = 0;
+                        try { pause = GC.GetTotalPauseDuration().TotalMilliseconds; } catch { }
+                        HostLog.Info($"perf: {frameRate?.GetValue(null) ?? "?"} fps, RSS {RssMb()} MB, GC heap {GC.GetTotalMemory(false) >> 20} MB, " +
+                                     $"GCs in 30 s: minor {g0 - lastGen0}, major {g1 - lastGen1}, pause total {pause - lastPauseMs:0} ms");
+                        lastGen0 = g0; lastGen1 = g1; lastPauseMs = pause;
+                    }
                     if (inGame == last) continue;
                     Notify(inGame);
                     last = inGame;

@@ -112,6 +112,7 @@ public static unsafe class GameEntry
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
         var game = new Thread(() =>
         {
+            RaisePriority();
             try { main.Invoke(null, [args]); }
             catch (Exception e) { failure = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e); }
         }, GameThreadStackSize) { Name = "tML game", IsBackground = false };
@@ -123,4 +124,19 @@ public static unsafe class GameEntry
     }
 
     const int GameThreadStackSize = 256 * 1024 * 1024;
+
+    /// <summary>The game loop is the frame: schedule it like a UI/render thread, not a background one.</summary>
+    static void RaisePriority()
+    {
+        foreach (var p in new[] { Android.OS.ThreadPriority.UrgentDisplay, Android.OS.ThreadPriority.Display })
+        {
+            try
+            {
+                Android.OS.Process.SetThreadPriority(p);
+                HostLog.Info($"game thread priority: {p} ({Android.OS.Process.GetThreadPriority(Android.OS.Process.MyTid())})");
+                return;
+            }
+            catch (Exception e) { HostLog.Info($"game thread priority {p} refused: {e.Message}"); }
+        }
+    }
 }

@@ -1,0 +1,4 @@
+# Read by the Mono runtime before it starts (AndroidEnvironment).
+# Terraria allocates a lot per frame; the default mobile nursery (a few MB) means a minor GC
+# every few frames. A 64 MB nursery and concurrent major collections cut GC stutter.
+MONO_GC_PARAMS=nursery-size=64m,major=marksweep-conc
