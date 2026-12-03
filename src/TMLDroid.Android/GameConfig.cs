@@ -12,7 +12,7 @@ namespace TMLDroid;
 public static class GameConfig
 {
     const int Version = 1;
-    public static readonly int[] Scales = [100, 85, 75, 60]; // 60%: height stays >= Terraria's 600 px minimum
+    public static readonly int[] Scales = [100, 85, 75, 67]; // 67%: 720 px height, tModLoader's minimum
 
     public static int RenderScale
     {
@@ -38,10 +38,14 @@ public static class GameConfig
         return (w, h);
     }
 
+    /// <summary>Panel size times scale, keeping the panel's aspect; tModLoader needs >= 720 px height.</summary>
     public static (int w, int h) RenderSize(int scale)
     {
         var (w, h) = PanelSize();
-        return ((int)(w * scale / 100.0) & ~1, Math.Max(600, (int)(h * scale / 100.0) & ~1));
+        if (scale >= 100) return (w, h);
+        int rh = Math.Max(720, (int)(h * scale / 100.0)) & ~1;
+        int rw = (int)Math.Round(rh * (double)w / h) & ~1;
+        return (Math.Min(rw, w), Math.Min(rh, h));
     }
 
     public static void Apply(string savesDir)
@@ -61,6 +65,7 @@ public static class GameConfig
         cfg["WindowBorderless"] = false;
         cfg["DisplayWidth"] = w;
         cfg["DisplayHeight"] = h;
+        if (scale < 100) { Compat.Display.Width = w; Compat.Display.Height = h; }
         string? oldLang = null;
         if (first) { oldLang = cfg["Language"]?.ToString(); cfg.Remove("Language"); }
 

@@ -13,7 +13,7 @@ namespace TMLDroid;
 /// </summary>
 public static class TmlPatcher
 {
-    public const int PatchVersion = 14;
+    public const int PatchVersion = 15;
 
     public sealed record Report(string File, int OsCalls, bool InstallVerifier);
 
@@ -160,6 +160,20 @@ public static class TmlPatcher
                     fix.Body.Variables.Clear();
                     fix.Body.GetILProcessor().Emit(OpCodes.Ret);
                     log("TMLContentManager.TryFixFileCasings disabled (case-insensitive storage)");
+                }
+
+                // Render scale: pin Main.SetDisplayMode(width, height, fullscreen) to the chosen size
+                var mainType = module.GetType("Terraria.Main");
+                var setMode = mainType?.Methods.FirstOrDefault(m => m.Name == "SetDisplayMode" && m.IsStatic && m.Parameters.Count == 3);
+                if (setMode != null)
+                {
+                    var ovr = module.ImportReference(typeof(Compat.Display).GetMethod(nameof(Compat.Display.Override))!);
+                    var first = setMode.Body.Instructions[0];
+                    var smIl = setMode.Body.GetILProcessor();
+                    smIl.InsertBefore(first, smIl.Create(OpCodes.Ldarga_S, setMode.Parameters[0]));
+                    smIl.InsertBefore(first, smIl.Create(OpCodes.Ldarga_S, setMode.Parameters[1]));
+                    smIl.InsertBefore(first, smIl.Create(OpCodes.Call, ovr));
+                    log("Main.SetDisplayMode: render-scale override");
                 }
 
                 // No Steam on Android: skip the Steam game-server login used for Workshop on GoG

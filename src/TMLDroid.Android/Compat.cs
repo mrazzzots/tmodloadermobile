@@ -185,3 +185,23 @@ public static class Install
         HostLog.Info($"InstallVerifier: DistributionPlatform=GoG, vanillaExePath={Paths.TerrariaExe}");
     }
 }
+
+/// <summary>
+/// Render scale (launcher "Разрешение"): every Main.SetDisplayMode call is pinned to the chosen
+/// backbuffer size. Terraria otherwise snaps back to the panel resolution (2400x1080) as soon as
+/// the menu or a mod reload re-applies the display mode. FNA stretches the backbuffer to the screen.
+/// </summary>
+public static class Display
+{
+    public static int Width, Height; // 0 = native, no override
+    static int logged;
+
+    public static void Override(ref int width, ref int height)
+    {
+        if (Width <= 0 || Height <= 0 || (width == Width && height == Height)) return;
+        if (logged++ < 5) HostLog.Info($"display: {width}x{height} -> {Width}x{Height} (render scale)");
+        width = Width;
+        height = Height;
+    }
+}
+
