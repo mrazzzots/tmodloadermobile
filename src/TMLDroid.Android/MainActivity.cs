@@ -33,7 +33,14 @@ public class MainActivity : Activity
     TextView status = null!; // progress / result of the last action
     TextView infoTerraria = null!, infoImported = null!, infoSize = null!, infoMods = null!, infoNote = null!;
     LinearLayout infoCard = null!;
-    Button importButton = null!, finishButton = null!, playButton = null!, shareButton = null!, modsButton = null!;
+    Button importButton = null!, finishButton = null!, playButton = null!, shareButton = null!, modsButton = null!, scaleButton = null!;
+
+    void UpdateScaleButton()
+    {
+        var scale = GameConfig.RenderScale;
+        var (w, h) = GameConfig.RenderSize(scale);
+        scaleButton.Text = $"Разрешение: {scale}% ({w}×{h})";
+    }
     bool busy;
 
     int Dp(float v) => (int)(v * Resources!.DisplayMetrics!.Density + 0.5f);
@@ -153,6 +160,20 @@ public class MainActivity : Activity
         root.AddView(importButton);
         root.AddView(finishButton);
         root.AddView(modsButton);
+
+        root.AddView(Section("Графика"));
+        scaleButton = MakeButton("", primary: false);
+        scaleButton.Click += (_, _) =>
+        {
+            var i = Array.IndexOf(GameConfig.Scales, GameConfig.RenderScale);
+            GameConfig.RenderScale = GameConfig.Scales[(i + 1) % GameConfig.Scales.Length];
+            UpdateScaleButton();
+        };
+        root.AddView(scaleButton);
+        var scaleHint = Label("Меньше — выше FPS: игра рисует меньше пикселей и блоков, картинка растягивается на экран, интерфейс становится крупнее. Применяется при следующем запуске игры.", 12f, Muted);
+        scaleHint.SetPadding(Dp(4), 0, Dp(4), 0);
+        root.AddView(scaleHint);
+        UpdateScaleButton();
 
         root.AddView(Section("Помощь"));
         shareButton = MakeButton("Поделиться логами", primary: false);

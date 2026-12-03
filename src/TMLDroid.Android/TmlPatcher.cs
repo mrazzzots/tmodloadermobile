@@ -13,7 +13,7 @@ namespace TMLDroid;
 /// </summary>
 public static class TmlPatcher
 {
-    public const int PatchVersion = 13;
+    public const int PatchVersion = 14;
 
     public sealed record Report(string File, int OsCalls, bool InstallVerifier);
 
@@ -179,11 +179,14 @@ public static class TmlPatcher
                 int popups = 0;
                 if (steamInit != null)
                     foreach (var ins in steamInit.Body.Instructions)
-                        if (ins.OpCode == OpCodes.Call && ins.Operand is MethodReference mr && mr.Name == "ShowFancyErrorMessage" && mr.Parameters.Count == 2)
+                        if (ins.OpCode == OpCodes.Call && ins.Operand is MethodReference mr && mr.Name == "ShowFancyErrorMessage"
+                            && mr.ReturnType.FullName == "System.Void" && mr.Parameters.Count >= 1)
                         {
-                            // keep the stack balanced: drop (message, menu id)
+                            // keep the stack balanced: drop every argument (message, menu id, ...)
+                            int n = mr.Parameters.Count;
                             ins.OpCode = OpCodes.Pop; ins.Operand = null;
-                            steamInit.Body.GetILProcessor().InsertAfter(ins, Instruction.Create(OpCodes.Pop));
+                            var ilp = steamInit.Body.GetILProcessor();
+                            for (int k = 1; k < n; k++) ilp.InsertAfter(ins, Instruction.Create(OpCodes.Pop));
                             popups++;
                             break;
                         }
