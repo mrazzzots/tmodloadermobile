@@ -58,6 +58,7 @@ public class GameActivity extends SDLActivity {
                 handler.postDelayed(hideBars, 2000);
             }
         });
+        applyRenderScale();
         if (mSurface != null) {
             // Taps on the game itself become mouse clicks (see TouchControls.onGameTouch); other
             // input sources (mouse, stylus hover, gamepad) still go to SDL.
@@ -92,6 +93,30 @@ public class GameActivity extends SDLActivity {
                 c.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
             }
         }
+    }
+
+    /**
+     * Launcher "Разрешение" below 100 %: give the SDL surface a smaller fixed buffer. The display
+     * hardware stretches it to the whole screen, SDL/FNA see a window of that size, and the game
+     * draws fewer pixels. (Shrinking only the FNA backbuffer drew it unscaled in a corner.)
+     */
+    private void applyRenderScale() {
+        if (mSurface == null) return;
+        int scale = getSharedPreferences("launcher", MODE_PRIVATE).getInt("renderScale", 100);
+        if (scale >= 100) return;
+        int w, h;
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds();
+            w = Math.max(b.width(), b.height()); h = Math.min(b.width(), b.height());
+        } else {
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            w = Math.max(dm.widthPixels, dm.heightPixels); h = Math.min(dm.widthPixels, dm.heightPixels);
+        }
+        int rh = Math.min(h, Math.max(720, h * scale / 100)) & ~1;
+        int rw = Math.min(w, Math.round(rh * (float) w / h)) & ~1;
+        mSurface.getHolder().setFixedSize(rw, rh);
+        TouchControls.setSurfaceScale(rw / (float) w, rh / (float) h);
+        android.util.Log.i("TMLDroid", "render scale " + scale + "%: surface " + rw + "x" + rh + " stretched to " + w + "x" + h);
     }
 
     @Override

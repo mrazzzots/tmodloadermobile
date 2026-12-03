@@ -32,6 +32,15 @@ import java.util.function.IntConsumer;
  */
 @SuppressLint({"ViewConstructor", "ClickableViewAccessibility"})
 public class TouchControls extends FrameLayout {
+    // Render scale: the game surface has a fixed, smaller buffer that Android stretches to the
+    // screen, so SDL's window is that size. Touch positions are in screen pixels -> scale them.
+    private static float surfaceScaleX = 1f, surfaceScaleY = 1f;
+    public static void setSurfaceScale(float sx, float sy) { surfaceScaleX = sx; surfaceScaleY = sy; }
+
+    private static void mouse(int state, int action, float x, float y) {
+        SDLActivity.onNativeMouse(state, action, x * surfaceScaleX, y * surfaceScaleY, false);
+    }
+
     // Android MotionEvent constants understood by SDLActivity.onNativeMouse
     private static final int MOUSE_ACTION_DOWN = 0, MOUSE_ACTION_UP = 1, MOUSE_ACTION_MOVE = 2, MOUSE_ACTION_SCROLL = 8;
     private static final int MOUSE_BUTTON_LEFT = 1, MOUSE_BUTTON_RIGHT = 2;
@@ -40,7 +49,7 @@ public class TouchControls extends FrameLayout {
 
     private static void mouseButton(int button, boolean down, float x, float y) {
         if (down) mouseState |= button; else mouseState &= ~button;
-        SDLActivity.onNativeMouse(mouseState, down ? MOUSE_ACTION_DOWN : MOUSE_ACTION_UP, x, y, false);
+        mouse(mouseState, down ? MOUSE_ACTION_DOWN : MOUSE_ACTION_UP, x, y);
     }
 
     /** Commands for managed code (polled by TMLDroid.GameState). */
@@ -181,7 +190,7 @@ public class TouchControls extends FrameLayout {
                 lastTouchX = e.getX(i); lastTouchY = e.getY(i);
                 tapDown = false; tapReleasePending = false; rightUsedDuringTap = false;
                 tapPointing = inventory;
-                SDLActivity.onNativeMouse(mouseState, MOUSE_ACTION_MOVE, lastTouchX, lastTouchY, false);
+                mouse(mouseState, MOUSE_ACTION_MOVE, lastTouchX, lastTouchY);
                 if (!tapPointing) ui.postDelayed(this::pressTap, MOVE_FIRST_MS);
                 break;
             }
@@ -190,7 +199,7 @@ public class TouchControls extends FrameLayout {
                 int idx = e.findPointerIndex(tapPointer);
                 if (idx < 0) return;
                 lastTouchX = e.getX(idx); lastTouchY = e.getY(idx);
-                SDLActivity.onNativeMouse(mouseState, MOUSE_ACTION_MOVE, lastTouchX, lastTouchY, false);
+                mouse(mouseState, MOUSE_ACTION_MOVE, lastTouchX, lastTouchY);
                 break;
             }
             case MotionEvent.ACTION_UP:
@@ -639,7 +648,7 @@ public class TouchControls extends FrameLayout {
                 pressed = true;
                 mouseButton(MOUSE_BUTTON_LEFT, true, mx, my);
             } else {
-                SDLActivity.onNativeMouse(mouseState, MOUSE_ACTION_MOVE, mx, my, false);
+                mouse(mouseState, MOUSE_ACTION_MOVE, mx, my);
             }
         }
 
