@@ -72,7 +72,12 @@ public class TouchControls extends FrameLayout {
         }
     }
 
+    private static final int LAYOUT_VERSION = 2;
+    // mobile-HUD-like palette: navy discs with a light blue rim
+    private static final int NAVY = 0xD0263470, RING = 0xFF6F8FD8, NAVY_DARK = 0x9018204A, KNOB = 0xFF2F4DA3;
+    private Joystick joystick;
     private final SharedPreferences prefs;
+    private int moveDir = 1; // last horizontal direction of the movement stick (for dash)
     private final List<Ctl> game = new ArrayList<>();   // shown only in a world
     private final List<Ctl> meta = new ArrayList<>();   // always shown (menu, zoom, keyboard, editor)
     private final LinearLayout editorBar;
@@ -87,42 +92,56 @@ public class TouchControls extends FrameLayout {
         super(ctx);
         prefs = ctx.getSharedPreferences("controls", Context.MODE_PRIVATE);
         hidden = prefs.getBoolean("hidden", false);
-        opacity = prefs.getFloat("opacity", 0.7f);
+        opacity = prefs.getFloat("opacity", 0.85f);
+
+        // Layout v2 follows Terraria mobile's default HUD; drop positions saved for the old one
+        // (own buttons and opacity are kept).
+        if (prefs.getInt("layoutVersion", 1) < LAYOUT_VERSION) {
+            SharedPreferences.Editor ed = prefs.edit();
+            for (String k : prefs.getAll().keySet())
+                if (!k.startsWith("c_") && (k.endsWith(".x") || k.endsWith(".y") || k.endsWith(".s"))) ed.remove(k);
+            ed.putInt("layoutVersion", LAYOUT_VERSION).putFloat("opacity", 0.85f).apply();
+            opacity = 0.85f;
+        }
 
         // ---- game controls: id, name, view, size dp, default centre (fraction of width, height) ----
-        add(game, "stick", "Джойстик", new Joystick(ctx), 140, 0.11f, 0.72f);
-        add(game, "aim", "Атака (ЛКМ)", new AimStick(ctx), 140, 0.80f, 0.70f);
-        add(game, "jump", "Прыжок", keyButton("Прыжок", KeyEvent.KEYCODE_SPACE, 12), 64, 0.935f, 0.84f);
-        add(game, "rmb", "ПКМ", mouseRightButton(), 50, 0.935f, 0.58f);
-
-        // bottom row between the sticks
-        add(game, "hook", "Крюк", keyButton("Крюк", KeyEvent.KEYCODE_E, 10), 44, 0.26f, 0.92f);
-        add(game, "mount", "Маунт", keyButton("Маунт", KeyEvent.KEYCODE_R, 10), 44, 0.315f, 0.92f);
-        add(game, "heal", "Лечение", keyButton("Лечен.", KeyEvent.KEYCODE_H, 9), 44, 0.37f, 0.92f);
-        add(game, "mana", "Мана", keyButton("Мана", KeyEvent.KEYCODE_J, 10), 44, 0.425f, 0.92f);
-        add(game, "buff", "Баффы", keyButton("Баффы", KeyEvent.KEYCODE_B, 9), 44, 0.48f, 0.92f);
-        add(game, "inv", "Инвентарь", keyButton("Инвент.", KeyEvent.KEYCODE_ESCAPE, 9), 44, 0.535f, 0.92f);
-        add(game, "map", "Карта", keyButton("Карта", KeyEvent.KEYCODE_M, 9), 44, 0.59f, 0.92f);
-        add(game, "smart", "Умный курсор", keyButton("Умный\nкурсор", KeyEvent.KEYCODE_CTRL_LEFT, 8), 44, 0.645f, 0.92f);
-        // second row
-        add(game, "prev", "Слот ◀", wheelButton("\u25C0", 1), 40, 0.26f, 0.80f);
-        add(game, "next", "Слот ▶", wheelButton("\u25B6", -1), 40, 0.315f, 0.80f);
-        add(game, "throw", "Выбросить", keyButton("Выбр.", KeyEvent.KEYCODE_T, 9), 40, 0.37f, 0.80f);
+        // left: movement stick, settings / interact / torch / smart cursor column, potions
+        joystick = new Joystick(ctx);
+        add(game, "stick", "Джойстик", joystick, 112, 0.19f, 0.75f);
+        add(game, "settings", "Настройки", iconAction("⚙", () -> command.accept(CMD_MENU)), 40, 0.06f, 0.40f);
+        add(game, "rmb", "Взаимодействие (ПКМ)", mouseRightButton(), 42, 0.078f, 0.655f);
+        add(game, "torch", "Факел", iconAction("🔥", this::quickTorch), 32, 0.07f, 0.80f);
+        add(game, "smart", "Умный курсор", iconKey("⌖", KeyEvent.KEYCODE_CTRL_LEFT), 38, 0.085f, 0.91f);
+        add(game, "heal", "Лечение", iconKey("❤", KeyEvent.KEYCODE_H), 42, 0.26f, 0.57f);
+        add(game, "mana", "Мана", iconKey("💧", KeyEvent.KEYCODE_J), 36, 0.283f, 0.73f);
+        add(game, "buff", "Баффы", iconKey("⚗", KeyEvent.KEYCODE_B), 40, 0.277f, 0.893f);
+        add(game, "zoomout", "Отдалить", iconAction("🔍−", () -> command.accept(CMD_ZOOM_OUT)), 28, 0.315f, 0.912f);
+        // right: attack stick with jump, hook, dash, use, mount around it
+        add(game, "aim", "Атака (ЛКМ)", new AimStick(ctx), 112, 0.796f, 0.77f);
+        add(game, "jump", "Прыжок", iconKey("⏫", KeyEvent.KEYCODE_SPACE), 54, 0.904f, 0.62f);
+        add(game, "hook", "Крюк", iconKey("🪝", KeyEvent.KEYCODE_E), 44, 0.725f, 0.59f);
+        add(game, "dash", "Рывок", iconAction("⏩", this::dash), 40, 0.81f, 0.525f);
+        add(game, "use", "Использовать", useButton(), 36, 0.68f, 0.765f);
+        add(game, "mount", "Маунт", iconKey("🐎", KeyEvent.KEYCODE_R), 36, 0.917f, 0.835f);
+        add(game, "zoomin", "Приблизить", iconAction("🔍+", () -> command.accept(CMD_ZOOM_IN)), 28, 0.688f, 0.945f);
+        add(game, "autosel", "Автовыбор", iconKey("🔧", KeyEvent.KEYCODE_SHIFT_LEFT), 34, 0.742f, 0.945f);
+        add(game, "throw", "Выбросить", iconKey("⤓", KeyEvent.KEYCODE_T), 34, 0.90f, 0.945f);
+        // top: inventory under the hotbar, chat and map on the right edge
+        add(game, "inv", "Инвентарь", iconKey("🎒", KeyEvent.KEYCODE_ESCAPE), 40, 0.035f, 0.17f);
+        add(game, "chat", "Чат", iconKey("💬", KeyEvent.KEYCODE_ENTER), 32, 0.972f, 0.42f);
+        add(game, "map", "Карта", iconKey("🗺", KeyEvent.KEYCODE_M), 32, 0.972f, 0.52f);
 
         // user-made buttons (editor "+ Кнопка"): any key, e.g. a mod's hotkey
         loadCustom();
 
-        // ---- always visible, top centre ----
-        add(meta, "menu", "Меню", actionButton("Меню", () -> command.accept(CMD_MENU), 10, false), 40, 0.40f, 0.06f);
-        add(meta, "zoomout", "Масштаб −", actionButton("−", () -> command.accept(CMD_ZOOM_OUT), 18, false), 40, 0.44f, 0.06f);
-        add(meta, "zoomin", "Масштаб +", actionButton("+", () -> command.accept(CMD_ZOOM_IN), 18, false), 40, 0.48f, 0.06f);
-        add(meta, "kb", "Клавиатура", actionButton("⌨", toggleKeyboard, 16, false), 40, 0.52f, 0.06f);
-        add(meta, "edit", "Редактор", actionButton("✎", () -> setEditing(!editing), 16, true), 40, 0.56f, 0.06f);
-        add(meta, "hide", "Скрыть", actionButton("🎮", () -> {
+        // ---- always visible, top centre: small tools ----
+        add(meta, "kb", "Клавиатура", actionButton("⌨", toggleKeyboard, 13, false), 30, 0.47f, 0.045f);
+        add(meta, "edit", "Редактор", actionButton("✎", () -> setEditing(!editing), 13, true), 30, 0.50f, 0.045f);
+        add(meta, "hide", "Скрыть", actionButton("👁", () -> {
             hidden = !hidden;
             prefs.edit().putBoolean("hidden", hidden).apply();
             update();
-        }, 14, false), 40, 0.60f, 0.06f);
+        }, 12, false), 30, 0.53f, 0.045f);
 
         // ---- editor bar ----
         editorBar = new LinearLayout(ctx);
@@ -495,12 +514,73 @@ public class TouchControls extends FrameLayout {
         return b;
     }
 
-    private View wheelButton(String label, int direction) {
-        return actionButton(label, () -> SDLActivity.onNativeMouse(0, MOUSE_ACTION_SCROLL, 0, direction, false), 14, false);
+    private View iconKey(String icon, int keycode) {
+        return keyButton(icon, keycode, icon.length() > 2 ? 13 : 18);
+    }
+
+    private View iconAction(String icon, Runnable action) {
+        TextView b = text(icon, icon.length() > 2 ? 12 : 18);
+        styleButton(b);
+        b.setOnTouchListener((v, e) -> {
+            if (editTouch(v, e)) return true;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: v.setAlpha(1f); action.run(); break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL: v.setAlpha(opacity); break;
+            }
+            return true;
+        });
+        return b;
+    }
+
+    /** Use the held item where the cursor already is (last aim), without moving it. */
+    private View useButton() {
+        TextView b = text("⚔", 16);
+        styleButton(b);
+        b.setOnTouchListener((v, e) -> {
+            if (editTouch(v, e)) return true;
+            float x = lastTouchX >= 0 ? lastTouchX : getWidth() / 2f + dp(60) * moveDir;
+            float y = lastTouchY >= 0 ? lastTouchY : getHeight() / 2f;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: mouseButton(MOUSE_BUTTON_LEFT, true, x, y); v.setAlpha(1f); break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    ui.postDelayed(() -> mouseButton(MOUSE_BUTTON_LEFT, false, x, y), 40);
+                    v.setAlpha(opacity);
+                    break;
+            }
+            return true;
+        });
+        return b;
+    }
+
+    /** Dash = double tap of the direction key (what Terraria listens for), in the walking direction. */
+    private void dash() {
+        final int key = moveDir < 0 ? KeyEvent.KEYCODE_A : KeyEvent.KEYCODE_D;
+        final boolean held = joystick != null && (moveDir < 0 ? joystick.left : joystick.right);
+        long t = 0;
+        if (held) { ui.postDelayed(() -> keyUp(key), t); t += 45; }
+        ui.postDelayed(() -> keyDown(key), t); t += 45;
+        ui.postDelayed(() -> keyUp(key), t); t += 45;
+        ui.postDelayed(() -> keyDown(key), t); t += 45;
+        if (!held) ui.postDelayed(() -> keyUp(key), t);
+    }
+
+    /**
+     * Quick torch, like mobile: auto select (Shift) picks a torch when nothing else applies,
+     * and a click at the player's feet places it.
+     */
+    private void quickTorch() {
+        final float x = getWidth() / 2f + dp(14) * moveDir, y = getHeight() / 2f + dp(6);
+        keyDown(KeyEvent.KEYCODE_SHIFT_LEFT);
+        mouse(mouseState, MOUSE_ACTION_MOVE, x, y);
+        ui.postDelayed(() -> mouseButton(MOUSE_BUTTON_LEFT, true, x, y), 60);
+        ui.postDelayed(() -> mouseButton(MOUSE_BUTTON_LEFT, false, x, y), 130);
+        ui.postDelayed(() -> keyUp(KeyEvent.KEYCODE_SHIFT_LEFT), 200);
     }
 
     private View mouseRightButton() {
-        TextView b = text("ПКМ", 12);
+        TextView b = text("🚪", 18);
         styleButton(b);
         b.setOnTouchListener((v, e) -> {
             if (editTouch(v, e)) return true;
@@ -544,8 +624,8 @@ public class TouchControls extends FrameLayout {
     private void styleButton(TextView t) {
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(0x80000000);
-        bg.setStroke(dp(1), 0xB0FFFFFF);
+        bg.setColor(NAVY);
+        bg.setStroke(dp(2), RING);
         t.setBackground(bg);
     }
 
@@ -561,6 +641,42 @@ public class TouchControls extends FrameLayout {
         t.setLayoutParams(lp);
         t.setOnClickListener(v -> action.run());
         return t;
+    }
+
+
+    // ---- stick drawing (mobile-like: dark disc, light rim, blue knob) ----
+    private void drawBase(Canvas c, Paint p, float cx, float cy, float r, boolean active) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(active ? 0xA0263470 : NAVY_DARK);
+        c.drawCircle(cx, cy, r, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(dp(2));
+        p.setColor(0x806F8FD8);
+        c.drawCircle(cx, cy, r - dp(1), p);
+    }
+
+    private void drawKnob(Canvas c, Paint p, float x, float y, float r) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(KNOB);
+        c.drawCircle(x, y, r, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(dp(3));
+        p.setColor(RING);
+        c.drawCircle(x, y, r - dp(1.5f), p);
+    }
+
+    private void drawTriangle(Canvas c, Paint p, float x, float y, float size, float angleDeg) {
+        android.graphics.Path path = new android.graphics.Path();
+        double a = Math.toRadians(angleDeg);
+        float cos = (float) Math.cos(a), sin = (float) Math.sin(a);
+        float[][] pts = { { size, 0 }, { -size * 0.6f, -size * 0.8f }, { -size * 0.6f, size * 0.8f } };
+        for (int i = 0; i < 3; i++) {
+            float px = x + pts[i][0] * cos - pts[i][1] * sin, py = y + pts[i][0] * sin + pts[i][1] * cos;
+            if (i == 0) path.moveTo(px, py); else path.lineTo(px, py);
+        }
+        path.close();
+        p.setStyle(Paint.Style.FILL);
+        c.drawPath(path, p);
     }
 
     private int dp(float v) {
@@ -589,13 +705,16 @@ public class TouchControls extends FrameLayout {
         @Override
         protected void onDraw(Canvas c) {
             float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy);
-            base.setStyle(Paint.Style.FILL);
-            base.setColor(pressed ? 0x60802020 : 0x60000000);
-            c.drawCircle(cx, cy, r, base);
-            base.setStyle(Paint.Style.STROKE);
-            base.setColor(0xB0FFB0A0);
-            c.drawCircle(cx, cy, r - dp(1), base);
-            c.drawCircle(cx + kx, cy + ky, r * 0.38f, knob);
+            drawBase(c, base, cx, cy, r, pressed);
+            float kr = r * 0.42f, x = cx + kx, y = cy + ky;
+            drawKnob(c, knob, x, y, kr);
+            // crosshair ticks
+            knob.setStyle(Paint.Style.STROKE);
+            knob.setStrokeWidth(dp(3));
+            knob.setColor(0xFFFFFFFF);
+            float in = kr * 0.55f, out = kr * 1.05f;
+            c.drawLine(x - out, y, x - in, y, knob); c.drawLine(x + in, y, x + out, y, knob);
+            c.drawLine(x, y - out, x, y - in, knob); c.drawLine(x, y + in, x, y + out, knob);
         }
 
         @Override
@@ -665,7 +784,7 @@ public class TouchControls extends FrameLayout {
         private final Paint knob = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float kx, ky;
         private int pointer = -1;
-        private boolean left, right, up, down;
+        boolean left, right, up, down, jump;
 
         Joystick(Context ctx) {
             super(ctx);
@@ -676,13 +795,19 @@ public class TouchControls extends FrameLayout {
         @Override
         protected void onDraw(Canvas c) {
             float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy);
-            base.setStyle(Paint.Style.FILL);
-            base.setColor(0x60000000);
-            c.drawCircle(cx, cy, r, base);
-            base.setStyle(Paint.Style.STROKE);
-            base.setColor(0xB0FFFFFF);
-            c.drawCircle(cx, cy, r - dp(1), base);
-            c.drawCircle(cx + kx, cy + ky, r * 0.38f, knob);
+            drawBase(c, base, cx, cy, r, pointer != -1);
+            // "push up to jump" chevrons at the top of the disc
+            knob.setColor(jump ? 0xFFFFFFFF : 0xB0FFFFFF);
+            drawTriangle(c, knob, cx, cy - r * 0.80f, r * 0.10f, -90);
+            drawTriangle(c, knob, cx, cy - r * 0.66f, r * 0.10f, -90);
+            float kr = r * 0.42f, x = cx + kx, y = cy + ky;
+            drawKnob(c, knob, x, y, kr);
+            knob.setColor(0xFFFFFFFF);
+            float d = kr * 0.52f, t = kr * 0.17f;
+            drawTriangle(c, knob, x + d, y, t, 0);
+            drawTriangle(c, knob, x - d, y, t, 180);
+            drawTriangle(c, knob, x, y - d, t, -90);
+            drawTriangle(c, knob, x, y + d, t, 90);
         }
 
         @Override
@@ -708,6 +833,7 @@ public class TouchControls extends FrameLayout {
                         pointer = -1;
                         kx = ky = 0;
                         apply(false, false, false, false);
+                        jump = set(jump, false, KeyEvent.KEYCODE_SPACE);
                         invalidate();
                     }
                     return true;
@@ -724,10 +850,14 @@ public class TouchControls extends FrameLayout {
             float nx = dx / r, ny = dy / r, dead = 0.3f;
             // vertical needs a firmer push, so walking never drops through platforms by accident
             apply(nx < -dead, nx > dead, ny < -0.6f, ny > 0.6f);
+            // like mobile: pushing the stick far up also jumps
+            jump = set(jump, ny < -0.78f, KeyEvent.KEYCODE_SPACE);
             invalidate();
         }
 
         private void apply(boolean l, boolean r, boolean u, boolean d) {
+            if (l && !r) moveDir = -1;
+            if (r && !l) moveDir = 1;
             left = set(left, l, KeyEvent.KEYCODE_A);
             right = set(right, r, KeyEvent.KEYCODE_D);
             up = set(up, u, KeyEvent.KEYCODE_W);
