@@ -495,6 +495,10 @@ public class TouchControls extends FrameLayout {
     private void press(View v, boolean down) {
         v.setPressed(down);
         v.setAlpha(down ? 1f : opacity);
+        // squash a little while held, spring back on release
+        v.animate().cancel();
+        v.animate().scaleX(down ? 0.9f : 1f).scaleY(down ? 0.9f : 1f).setDuration(down ? 50 : 120)
+                .setInterpolator(down ? null : new android.view.animation.OvershootInterpolator(3f)).start();
     }
 
     private static void wheel(int direction) {
@@ -666,9 +670,14 @@ public class TouchControls extends FrameLayout {
     }
 
     private void drawKnob(Canvas c, Paint p, float x, float y, float r) {
+        p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(KNOB);
+        p.setColor(0x60000000);
+        c.drawCircle(x, y + dp(2), r, p);
+        p.setShader(new android.graphics.RadialGradient(x - r * 0.3f, y - r * 0.35f, r * 1.4f,
+                0xFF5277D6, KNOB, android.graphics.Shader.TileMode.CLAMP));
         c.drawCircle(x, y, r, p);
+        p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(dp(3));
         p.setColor(RING);
@@ -718,10 +727,13 @@ public class TouchControls extends FrameLayout {
 
         @Override
         protected void onDraw(Canvas c) {
-            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) - dp(1.5f);
+            float cx = getWidth() / 2f, cy = getHeight() / 2f - dp(1), r = Math.min(getWidth(), getHeight()) / 2f - dp(2.5f);
             boolean down = isPressed();
             p.setShader(null);
             p.setStyle(Paint.Style.FILL);
+            // drop shadow so buttons stay readable over bright backgrounds (sky, snow)
+            p.setColor(0x50000000);
+            c.drawCircle(cx, cy + dp(2), r, p);
             p.setColor(down ? 0xE8526FC8 : NAVY);
             c.drawCircle(cx, cy, r, p);
             // soft inner highlight on the upper half, like the mobile discs

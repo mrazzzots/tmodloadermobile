@@ -33,6 +33,8 @@ public class MainActivity : Activity
     TextView status = null!; // progress / result of the last action
     TextView infoTerraria = null!, infoImported = null!, infoSize = null!, infoMods = null!, infoNote = null!;
     LinearLayout infoCard = null!;
+    LinearLayout modsList = null!;
+    Button enableAllButton = null!, disableAllButton = null!;
     Button importButton = null!, finishButton = null!, playButton = null!, shareButton = null!, modsButton = null!, scaleButton = null!;
 
     void UpdateScaleButton()
@@ -155,11 +157,32 @@ public class MainActivity : Activity
             var summary = Importer.Finish(0, 0, Status);
             return $"Готово: {summary.Files} файлов, Terraria {summary.TerrariaVersion}.";
         });
-        modsButton = MakeButton("Добавить моды (.tmod)", primary: false);
-        modsButton.Click += (_, _) => PickModFiles();
         root.AddView(importButton);
         root.AddView(finishButton);
+
+        // ---- mod manager ----
+        root.AddView(Section("Моды"));
+        modsList = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        root.AddView(modsList);
+        modsButton = MakeButton("+  Добавить моды (.tmod)", primary: false);
+        modsButton.Click += (_, _) => PickModFiles();
         root.AddView(modsButton);
+        var bulk = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        enableAllButton = MakeButton("Включить все", primary: false);
+        disableAllButton = MakeButton("Выключить все", primary: false);
+        foreach (var (b, on) in new[] { (enableAllButton, true), (disableAllButton, false) })
+        {
+            var lp = new LinearLayout.LayoutParams(0, Dp(46), 1f);
+            lp.SetMargins(on ? 0 : Dp(4), Dp(4), on ? Dp(4) : 0, Dp(4));
+            b.LayoutParameters = lp;
+            b.TextSize = 14f;
+            b.Click += (_, _) => { ModManager.SetAll(on); RenderMods(); };
+            bulk.AddView(b);
+        }
+        root.AddView(bulk);
+        var modsHint = Label("Выключенные моды не загружаются — так быстрее старт. Это тот же список, что в игре в меню «Моды».", 12f, Muted);
+        modsHint.SetPadding(Dp(4), 0, Dp(4), 0);
+        root.AddView(modsHint);
 
         root.AddView(Section("Графика"));
         scaleButton = MakeButton("", primary: false);
@@ -226,15 +249,70 @@ public class MainActivity : Activity
         importButton.Enabled = !busy;
         modsButton.Enabled = !busy && summary != null;
         modsButton.Alpha = modsButton.Enabled ? 1f : 0.4f;
+        RenderMods();
         finishButton.Visibility = Importer.CanFinish ? ViewStates.Visible : ViewStates.Gone;
         finishButton.Enabled = !busy;
     }
 
     static string InstalledMods()
     {
-        if (!Directory.Exists(Paths.SavesMods)) return "нет";
-        var names = Directory.EnumerateFiles(Paths.SavesMods, "*.tmod").Select(Path.GetFileNameWithoutExtension).OrderBy(n => n).ToArray();
-        return names.Length == 0 ? "нет" : string.Join("\n", names);
+        var mods = ModManager.List();
+        if (mods.Count == 0) return "нет";
+        var on = ModManager.Enabled();
+        return $"{mods.Count} шт., включено {mods.Count(m => on.Contains(m.Name))}";
+    }
+
+    void RenderMods()
+    {
+        modsList.RemoveAllViews();
+        var mods = ModManager.List();
+        var enabled = ModManager.Enabled();
+        infoMods.Text = InstalledMods();
+        enableAllButton.Visibility = disableAllButton.Visibility = mods.Count > 1 ? ViewStates.Visible : ViewStates.Gone;
+        if (mods.Count == 0)
+        {
+            var empty = Label("Модов пока нет. Добавьте файлы .tmod (из папки Mods на ПК: Документы/My Games/Terraria/tModLoader/Mods).", 13f, Muted);
+            empty.SetPadding(Dp(4), Dp(4), Dp(4), Dp(4));
+            modsList.AddView(empty);
+            return;
+        }
+        foreach (var mod in mods)
+        {
+            var on = enabled.Contains(mod.Name);
+            var card = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            card.SetGravity(GravityFlags.CenterVertical);
+            card.Background = Rounded(Card, 14, Android.Graphics.Color.ParseColor(on ? "#2E5A36" : "#2C3440"));
+            card.SetPadding(Dp(14), Dp(10), Dp(8), Dp(10));
+            var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+            lp.SetMargins(0, Dp(4), 0, Dp(4));
+            card.LayoutParameters = lp;
+
+            var texts = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            texts.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+            texts.AddView(Label(mod.Name, 16f, on ? Text : Muted, bold: true));
+            texts.AddView(Label($"v{mod.Version} · {ModManager.FormatSize(mod.Size)}", 12f, Muted));
+            var works = ModManager.CompatOf(mod.Name) == ModManager.Compat.Works;
+            var badge = Label(works ? "✓ проверен на Android" : "не проверен", 11f, works ? Accent : Warn, bold: works);
+            badge.SetPadding(0, Dp(2), 0, 0);
+            texts.AddView(badge);
+            card.AddView(texts);
+
+            var toggle = new Switch(this) { Checked = on };
+            toggle.CheckedChange += (_, e) => { ModManager.SetEnabled(mod.Name, e.IsChecked); modsList.Post(RenderMods); };
+            card.AddView(toggle);
+
+            var del = new TextView(this) { Text = "✕", TextSize = 18f, Gravity = GravityFlags.Center };
+            del.SetTextColor(Muted);
+            del.LayoutParameters = new LinearLayout.LayoutParams(Dp(40), Dp(40));
+            del.Click += (_, _) => new AlertDialog.Builder(this)
+                .SetTitle("Удалить мод?")!
+                .SetMessage($"{mod.Name} ({mod.FileName}) будет удалён с телефона. Миры и персонажи останутся.")!
+                .SetPositiveButton("Удалить", (_, _) => { ModManager.Delete(mod); RenderMods(); })!
+                .SetNegativeButton("Отмена", (_, _) => { })!
+                .Show();
+            card.AddView(del);
+            modsList.AddView(card);
+        }
     }
 
     void PickModFiles()
@@ -275,7 +353,7 @@ public class MainActivity : Activity
                 added.Add(Path.GetFileNameWithoutExtension(name));
                 HostLog.Info("mod added: " + name);
             }
-            return (added.Count > 0 ? "Добавлено: " + string.Join(", ", added) + ". Включите их в игре в меню «Моды»." : "Ничего не добавлено.")
+            return (added.Count > 0 ? "Добавлено: " + string.Join(", ", added) + ". Включите их переключателем ниже." : "Ничего не добавлено.")
                    + (skipped.Count > 0 ? "\nПропущено (не .tmod): " + string.Join(", ", skipped) : "");
         });
     }
