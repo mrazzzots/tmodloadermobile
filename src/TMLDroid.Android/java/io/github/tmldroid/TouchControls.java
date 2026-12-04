@@ -104,6 +104,12 @@ public class TouchControls extends FrameLayout {
             opacity = 0.85f;
         }
 
+        // flat style (0.2.11) carries its own translucency: start from full view opacity once
+        if (prefs.getInt("styleVersion", 0) < 2) {
+            prefs.edit().putInt("styleVersion", 2).putFloat("opacity", 1f).apply();
+            opacity = 1f;
+        }
+
         // ---- game controls: id, name, view, size dp, default centre (fraction of width, height) ----
         // left: movement stick, settings / interact / torch / smart cursor column, potions
         joystick = new Joystick(ctx);
@@ -497,8 +503,7 @@ public class TouchControls extends FrameLayout {
         v.setAlpha(down ? 1f : opacity);
         // squash a little while held, spring back on release
         v.animate().cancel();
-        v.animate().scaleX(down ? 0.9f : 1f).scaleY(down ? 0.9f : 1f).setDuration(down ? 50 : 120)
-                .setInterpolator(down ? null : new android.view.animation.OvershootInterpolator(3f)).start();
+        v.animate().scaleX(down ? 0.94f : 1f).scaleY(down ? 0.94f : 1f).setDuration(80).start();
     }
 
     private static void wheel(int direction) {
@@ -660,28 +665,25 @@ public class TouchControls extends FrameLayout {
 
     // ---- stick drawing (mobile-like: dark disc, light rim, blue knob) ----
     private void drawBase(Canvas c, Paint p, float cx, float cy, float r, boolean active) {
+        p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(active ? 0xA0263470 : NAVY_DARK);
-        c.drawCircle(cx, cy, r, p);
+        p.setColor(active ? 0x66101418 : 0x40101418);
+        c.drawCircle(cx, cy, r - dp(1), p);
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(dp(2));
-        p.setColor(0x806F8FD8);
+        p.setStrokeWidth(dp(1.25f));
+        p.setColor(active ? 0x99FFFFFF : 0x55FFFFFF);
         c.drawCircle(cx, cy, r - dp(1), p);
     }
 
     private void drawKnob(Canvas c, Paint p, float x, float y, float r) {
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0x60000000);
-        c.drawCircle(x, y + dp(2), r, p);
-        p.setShader(new android.graphics.RadialGradient(x - r * 0.3f, y - r * 0.35f, r * 1.4f,
-                0xFF5277D6, KNOB, android.graphics.Shader.TileMode.CLAMP));
+        p.setColor(0x4DFFFFFF);
         c.drawCircle(x, y, r, p);
-        p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(dp(3));
-        p.setColor(RING);
-        c.drawCircle(x, y, r - dp(1.5f), p);
+        p.setStrokeWidth(dp(1.25f));
+        p.setColor(0xB3FFFFFF);
+        c.drawCircle(x, y, r, p);
     }
 
     private void drawTriangle(Canvas c, Paint p, float x, float y, float size, float angleDeg) {
@@ -727,61 +729,52 @@ public class TouchControls extends FrameLayout {
 
         @Override
         protected void onDraw(Canvas c) {
-            float cx = getWidth() / 2f, cy = getHeight() / 2f - dp(1), r = Math.min(getWidth(), getHeight()) / 2f - dp(2.5f);
+            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) - dp(1.5f);
             boolean down = isPressed();
+            // flat: translucent dark disc + thin light hairline; pressed fills light
             p.setShader(null);
             p.setStyle(Paint.Style.FILL);
-            // drop shadow so buttons stay readable over bright backgrounds (sky, snow)
-            p.setColor(0x50000000);
-            c.drawCircle(cx, cy + dp(2), r, p);
-            // vertical gradient disc: lighter top, deeper bottom
-            p.setShader(new android.graphics.LinearGradient(0, cy - r, 0, cy + r,
-                    down ? 0xF06A88DC : 0xE0405AA8, down ? 0xF0354D9C : 0xD8182250, android.graphics.Shader.TileMode.CLAMP));
+            p.setColor(down ? FLAT_FILL_DOWN : FLAT_FILL);
             c.drawCircle(cx, cy, r, p);
-            p.setShader(null);
-            // glossy cap on the upper half
-            p.setColor(down ? 0x28FFFFFF : 0x18FFFFFF);
-            c.drawOval(cx - r * 0.72f, cy - r * 0.9f, cx + r * 0.72f, cy - r * 0.05f, p);
             p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(dp(2));
-            p.setColor(down ? 0xFFFFFFFF : RING);
+            p.setStrokeWidth(dp(1.25f));
+            p.setColor(down ? 0xE6FFFFFF : FLAT_LINE);
             c.drawCircle(cx, cy, r, p);
+            iconDown = down;
             if (label != null) {
                 p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.WHITE);
-                p.setFakeBoldText(true);
+                p.setColor(down ? FLAT_INK_DOWN : FLAT_INK);
+                p.setFakeBoldText(false);
+                p.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
                 p.setTextAlign(Paint.Align.CENTER);
                 p.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, getResources().getDisplayMetrics()));
                 Paint.FontMetrics fm = p.getFontMetrics();
                 c.drawText(label, cx, cy - (fm.ascent + fm.descent) / 2f, p);
             } else {
-                // icon with a soft dark drop shadow for contrast
-                iconShadow = true;
-                c.save();
-                c.translate(0, dp(1.5f));
-                drawIcon(c, p, icon, cx, cy, r * 0.56f);
-                c.restore();
-                iconShadow = false;
-                drawIcon(c, p, icon, cx, cy, r * 0.56f);
+                drawIcon(c, p, icon, cx, cy, r * 0.46f);
             }
         }
     }
 
-    private boolean iconShadow; // drawIcon paints everything dark (shadow pass)
+    // flat palette
+    private static final int FLAT_FILL = 0x59101418, FLAT_FILL_DOWN = 0xD9F2F4F7, FLAT_LINE = 0x66FFFFFF,
+            FLAT_INK = 0xF2FFFFFF, FLAT_INK_DOWN = 0xFF14181E;
+    private boolean iconDown; // icon ink flips to dark on a pressed (light) disc
 
-    private void stroke(Paint p, float s, int color) {
+    /** Line style: everything is one ink colour; accent only tints heal/mana a touch. */
+    private void stroke(Paint p, float s, int accent) {
         p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(dp(1.5f), s * 0.2f));
+        p.setStrokeWidth(Math.max(dp(1.6f), s * 0.15f));
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeJoin(Paint.Join.ROUND);
-        p.setColor(iconShadow ? 0x70000000 : color);
+        p.setColor(iconDown ? FLAT_INK_DOWN : accent);
     }
 
-    private void fill(Paint p, int color) {
+    private void fill(Paint p, int accent) {
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(iconShadow ? 0x70000000 : color);
+        p.setColor(iconDown ? FLAT_INK_DOWN : accent);
     }
 
     /** Polyline in icon units (-1..1), optionally closed. */
@@ -809,174 +802,126 @@ public class TouchControls extends FrameLayout {
     }
 
     private void drawIcon(Canvas c, Paint p, int id, float cx, float cy, float s) {
-        final int W = 0xFFFFFFFF;
+        final int W = FLAT_INK, RED = 0xFFFF8A8A, BLUE = 0xFF8FB8FF;
         android.graphics.RectF rf = new android.graphics.RectF();
+        stroke(p, s, W);
         switch (id) {
             case I_JUMP:
-                stroke(p, s * 1.1f, W);
                 chevron(c, p, cx, cy, s, 0, -0.3f, 0);
                 chevron(c, p, cx, cy, s, 0, 0.35f, 0);
                 break;
             case I_DASH:
-                stroke(p, s * 1.1f, W);
                 chevron(c, p, cx, cy, s, -0.3f, 0, 1);
                 chevron(c, p, cx, cy, s, 0.35f, 0, 1);
                 break;
-            case I_PREV:
-                stroke(p, s * 1.2f, W);
-                chevron(c, p, cx, cy, s, -0.05f, 0, 3);
-                break;
-            case I_NEXT:
-                stroke(p, s * 1.2f, W);
-                chevron(c, p, cx, cy, s, 0.05f, 0, 1);
-                break;
-            case I_HOOK: {
-                stroke(p, s, 0xFFA6E58A);
-                c.drawLine(cx + 0.3f * s, cy - 0.7f * s, cx + 0.3f * s, cy + 0.25f * s, p);
+            case I_PREV: chevron(c, p, cx, cy, s, -0.05f, 0, 3); break;
+            case I_NEXT: chevron(c, p, cx, cy, s, 0.05f, 0, 1); break;
+            case I_HOOK:
+                c.drawLine(cx + 0.3f * s, cy - 0.6f * s, cx + 0.3f * s, cy + 0.25f * s, p);
                 rf.set(cx - 0.6f * s, cy - 0.2f * s, cx + 0.3f * s, cy + 0.7f * s);
                 c.drawArc(rf, 0, 180, false, p);
-                c.drawLine(cx - 0.6f * s, cy + 0.25f * s, cx - 0.35f * s, cy - 0.05f * s, p);
-                c.drawCircle(cx + 0.3f * s, cy - 0.82f * s, s * 0.14f, p);
+                c.drawLine(cx - 0.6f * s, cy + 0.25f * s, cx - 0.38f * s, cy + 0.02f * s, p);
+                c.drawCircle(cx + 0.3f * s, cy - 0.8f * s, s * 0.17f, p);
                 break;
-            }
             case I_USE: // sword
-                stroke(p, s * 1.1f, W);
-                c.drawLine(cx - 0.45f * s, cy + 0.45f * s, cx + 0.75f * s, cy - 0.75f * s, p);
-                c.drawLine(cx - 0.7f * s, cy + 0.15f * s, cx - 0.15f * s, cy + 0.7f * s, p);
-                c.drawLine(cx - 0.45f * s, cy + 0.45f * s, cx - 0.8f * s, cy + 0.8f * s, p);
+                c.drawLine(cx - 0.4f * s, cy + 0.4f * s, cx + 0.8f * s, cy - 0.8f * s, p);
+                c.drawLine(cx - 0.68f * s, cy + 0.12f * s, cx - 0.12f * s, cy + 0.68f * s, p);
+                c.drawLine(cx - 0.4f * s, cy + 0.4f * s, cx - 0.8f * s, cy + 0.8f * s, p);
                 break;
             case I_MOUNT: // horseshoe
-                stroke(p, s * 1.3f, 0xFFE9C46A);
                 rf.set(cx - 0.62f * s, cy - 0.7f * s, cx + 0.62f * s, cy + 0.55f * s);
                 c.drawArc(rf, 125, 290, false, p);
                 break;
             case I_ZOOM_IN:
             case I_ZOOM_OUT:
-                stroke(p, s, W);
-                c.drawCircle(cx - 0.15f * s, cy - 0.15f * s, 0.52f * s, p);
-                c.drawLine(cx + 0.25f * s, cy + 0.25f * s, cx + 0.75f * s, cy + 0.75f * s, p);
-                p.setStrokeWidth(Math.max(dp(1.2f), s * 0.15f));
+                c.drawCircle(cx - 0.15f * s, cy - 0.15f * s, 0.55f * s, p);
+                c.drawLine(cx + 0.27f * s, cy + 0.27f * s, cx + 0.8f * s, cy + 0.8f * s, p);
                 c.drawLine(cx - 0.42f * s, cy - 0.15f * s, cx + 0.12f * s, cy - 0.15f * s, p);
                 if (id == I_ZOOM_IN) c.drawLine(cx - 0.15f * s, cy - 0.42f * s, cx - 0.15f * s, cy + 0.12f * s, p);
                 break;
             case I_AUTO: // pickaxe
-                stroke(p, s * 1.1f, 0xFFC9D1E0);
-                c.drawLine(cx - 0.6f * s, cy + 0.7f * s, cx + 0.3f * s, cy - 0.2f * s, p);
-                stroke(p, s * 1.2f, 0xFFF2C14E);
+                c.drawLine(cx - 0.65f * s, cy + 0.75f * s, cx + 0.3f * s, cy - 0.2f * s, p);
                 rf.set(cx - 0.55f * s, cy - 0.95f * s, cx + 0.95f * s, cy + 0.55f * s);
                 c.drawArc(rf, 200, 140, false, p);
                 break;
             case I_THROW:
-                stroke(p, s * 1.1f, W);
-                c.drawLine(cx, cy - 0.75f * s, cx, cy + 0.3f * s, p);
-                chevron(c, p, cx, cy, s, 0, 0.1f, 2);
-                c.drawLine(cx - 0.65f * s, cy + 0.75f * s, cx + 0.65f * s, cy + 0.75f * s, p);
+                c.drawLine(cx, cy - 0.8f * s, cx, cy + 0.3f * s, p);
+                chevron(c, p, cx, cy, s, 0, 0.05f, 2);
+                c.drawLine(cx - 0.7f * s, cy + 0.8f * s, cx + 0.7f * s, cy + 0.8f * s, p);
                 break;
-            case I_INV: // chest
-                fill(p, 0xFF9A6233);
-                rf.set(cx - 0.8f * s, cy - 0.55f * s, cx + 0.8f * s, cy + 0.65f * s);
-                c.drawRoundRect(rf, s * 0.18f, s * 0.18f, p);
-                stroke(p, s * 0.8f, 0xFFF2C14E);
-                c.drawRoundRect(rf, s * 0.18f, s * 0.18f, p);
-                c.drawLine(cx - 0.8f * s, cy - 0.05f * s, cx + 0.8f * s, cy - 0.05f * s, p);
-                fill(p, 0xFFF2C14E);
-                rf.set(cx - 0.15f * s, cy - 0.2f * s, cx + 0.15f * s, cy + 0.2f * s);
-                c.drawRect(rf, p);
+            case I_INV: // bag
+                rf.set(cx - 0.75f * s, cy - 0.35f * s, cx + 0.75f * s, cy + 0.8f * s);
+                c.drawRoundRect(rf, s * 0.22f, s * 0.22f, p);
+                rf.set(cx - 0.35f * s, cy - 0.85f * s, cx + 0.35f * s, cy - 0.05f * s);
+                c.drawArc(rf, 180, 180, false, p);
+                c.drawLine(cx - 0.75f * s, cy + 0.1f * s, cx + 0.75f * s, cy + 0.1f * s, p);
                 break;
             case I_CHAT:
-                stroke(p, s * 0.9f, W);
                 rf.set(cx - 0.85f * s, cy - 0.65f * s, cx + 0.85f * s, cy + 0.4f * s);
                 c.drawRoundRect(rf, s * 0.3f, s * 0.3f, p);
                 c.drawPath(poly(cx, cy, s, false, -0.35f, 0.4f, -0.55f, 0.8f, 0.05f, 0.4f), p);
-                fill(p, W);
-                for (int i = -1; i <= 1; i++) c.drawCircle(cx + i * 0.38f * s, cy - 0.12f * s, s * 0.1f, p);
                 break;
             case I_MAP:
-                fill(p, 0xFFE6D3A3);
                 c.drawPath(poly(cx, cy, s, true, -0.85f, -0.55f, -0.28f, -0.75f, 0.28f, -0.55f, 0.85f, -0.75f,
                         0.85f, 0.6f, 0.28f, 0.8f, -0.28f, 0.6f, -0.85f, 0.8f), p);
-                stroke(p, s * 0.6f, 0xFF7A5A2E);
                 c.drawLine(cx - 0.28f * s, cy - 0.75f * s, cx - 0.28f * s, cy + 0.6f * s, p);
                 c.drawLine(cx + 0.28f * s, cy - 0.55f * s, cx + 0.28f * s, cy + 0.8f * s, p);
-                fill(p, 0xFFD9443B);
-                c.drawCircle(cx + 0.55f * s, cy - 0.1f * s, s * 0.14f, p);
                 break;
-            case I_SETTINGS: { // hammer, like the mobile crafting/settings key
-                stroke(p, s * 1.1f, 0xFFB58654);
-                c.drawLine(cx - 0.6f * s, cy + 0.7f * s, cx + 0.2f * s, cy - 0.1f * s, p);
-                fill(p, 0xFFC9D1E0);
-                c.save();
-                c.rotate(45, cx + 0.3f * s, cy - 0.3f * s);
-                rf.set(cx - 0.2f * s, cy - 0.55f * s, cx + 0.8f * s, cy - 0.05f * s);
-                c.drawRoundRect(rf, s * 0.08f, s * 0.08f, p);
-                c.restore();
+            case I_SETTINGS: { // gear
+                c.drawCircle(cx, cy, 0.5f * s, p);
+                c.drawCircle(cx, cy, 0.18f * s, p);
+                for (int i = 0; i < 8; i++) {
+                    double a = Math.toRadians(i * 45);
+                    float co = (float) Math.cos(a), si = (float) Math.sin(a);
+                    c.drawLine(cx + co * 0.62f * s, cy + si * 0.62f * s, cx + co * 0.86f * s, cy + si * 0.86f * s, p);
+                }
                 break;
             }
-            case I_INTERACT: // door
-                fill(p, 0xFF8B5A2B);
+            case I_INTERACT: // hand-pointer substitute: door outline
                 rf.set(cx - 0.5f * s, cy - 0.85f * s, cx + 0.5f * s, cy + 0.85f * s);
-                c.drawRect(rf, p);
-                stroke(p, s * 0.7f, 0xFFD9A066);
-                c.drawRect(rf, p);
-                c.drawLine(cx, cy - 0.85f * s, cx, cy + 0.85f * s, p);
-                fill(p, 0xFFF2C14E);
-                c.drawCircle(cx + 0.28f * s, cy + 0.05f * s, s * 0.1f, p);
+                c.drawRoundRect(rf, s * 0.08f, s * 0.08f, p);
+                fill(p, W);
+                c.drawCircle(cx + 0.25f * s, cy + 0.05f * s, s * 0.11f, p);
                 break;
             case I_TORCH: {
-                stroke(p, s, 0xFF9A6233);
-                c.drawLine(cx, cy + 0.85f * s, cx, cy - 0.05f * s, p);
+                c.drawLine(cx, cy + 0.85f * s, cx, cy + 0.05f * s, p);
                 android.graphics.Path f = new android.graphics.Path();
-                f.moveTo(cx, cy - 0.95f * s);
-                f.quadTo(cx + 0.55f * s, cy - 0.3f * s, cx, cy + 0.05f * s);
-                f.quadTo(cx - 0.55f * s, cy - 0.3f * s, cx, cy - 0.95f * s);
-                fill(p, 0xFFFF8A2A);
+                f.moveTo(cx, cy - 0.9f * s);
+                f.quadTo(cx + 0.5f * s, cy - 0.3f * s, cx, cy - 0.05f * s);
+                f.quadTo(cx - 0.5f * s, cy - 0.3f * s, cx, cy - 0.9f * s);
                 c.drawPath(f, p);
-                fill(p, 0xFFFFE066);
-                c.drawCircle(cx, cy - 0.25f * s, s * 0.17f, p);
                 break;
             }
             case I_SMART:
-                stroke(p, s * 0.9f, W);
                 c.drawPath(poly(cx, cy, s, true, 0, -0.85f, 0.85f, 0, 0, 0.85f, -0.85f, 0), p);
-                fill(p, 0xFFFFD84A);
-                c.drawPath(poly(cx, cy, s, true, 0, -0.35f, 0.35f, 0, 0, 0.35f, -0.35f, 0), p);
+                fill(p, W);
+                c.drawCircle(cx, cy, s * 0.14f, p);
                 break;
             case I_HEAL: {
+                stroke(p, s, RED);
                 android.graphics.Path h = new android.graphics.Path();
-                h.moveTo(cx, cy + 0.8f * s);
-                h.cubicTo(cx - 1.15f * s, cy + 0.0f * s, cx - 0.6f * s, cy - 0.95f * s, cx, cy - 0.35f * s);
-                h.cubicTo(cx + 0.6f * s, cy - 0.95f * s, cx + 1.15f * s, cy + 0.0f * s, cx, cy + 0.8f * s);
-                fill(p, 0xFFE5323B);
+                h.moveTo(cx, cy + 0.75f * s);
+                h.cubicTo(cx - 1.1f * s, cy, cx - 0.6f * s, cy - 0.9f * s, cx, cy - 0.35f * s);
+                h.cubicTo(cx + 0.6f * s, cy - 0.9f * s, cx + 1.1f * s, cy, cx, cy + 0.75f * s);
                 c.drawPath(h, p);
-                fill(p, 0x80FFFFFF);
-                c.drawCircle(cx - 0.4f * s, cy - 0.3f * s, s * 0.13f, p);
                 break;
             }
             case I_MANA: {
+                stroke(p, s, BLUE);
                 float[] st = new float[20];
                 for (int i = 0; i < 10; i++) {
                     double a = Math.toRadians(-90 + i * 36);
-                    float rr = (i % 2 == 0) ? 0.95f : 0.42f;
+                    float rr = (i % 2 == 0) ? 0.92f : 0.42f;
                     st[i * 2] = (float) Math.cos(a) * rr; st[i * 2 + 1] = (float) Math.sin(a) * rr + 0.05f;
                 }
-                fill(p, 0xFF3D7CF2);
-                c.drawPath(poly(cx, cy, s, true, st), p);
-                stroke(p, s * 0.5f, 0xFFB9D3FF);
                 c.drawPath(poly(cx, cy, s, true, st), p);
                 break;
             }
-            case I_BUFF: { // flask
-                android.graphics.Path fl = poly(cx, cy, s, true, -0.2f, -0.85f, 0.2f, -0.85f, 0.2f, -0.3f,
-                        0.7f, 0.65f, 0.6f, 0.85f, -0.6f, 0.85f, -0.7f, 0.65f, -0.2f, -0.3f);
-                fill(p, 0xFF4CC46A);
-                c.save();
-                c.clipRect(cx - s, cy + 0.1f * s, cx + s, cy + s);
-                c.drawPath(fl, p);
-                c.restore();
-                stroke(p, s * 0.7f, W);
-                c.drawPath(fl, p);
+            case I_BUFF: // flask
+                c.drawPath(poly(cx, cy, s, true, -0.2f, -0.85f, 0.2f, -0.85f, 0.2f, -0.3f,
+                        0.7f, 0.65f, 0.6f, 0.85f, -0.6f, 0.85f, -0.7f, 0.65f, -0.2f, -0.3f), p);
+                c.drawLine(cx - 0.42f * s, cy + 0.25f * s, cx + 0.42f * s, cy + 0.25f * s, p);
                 break;
-            }
         }
     }
 
@@ -997,6 +942,7 @@ public class TouchControls extends FrameLayout {
             if (active) drawBase(c, base, cx, cy, r, true);
             float kr = active ? r * 0.5f : r * 0.62f, x = cx + kx, y = cy + ky;
             drawKnob(c, knob, x, y, kr);
+            iconDown = false;
             drawIcon(c, knob, I_HOOK, x, y, kr * 0.55f);
         }
 
@@ -1083,8 +1029,8 @@ public class TouchControls extends FrameLayout {
             drawKnob(c, knob, x, y, kr);
             // crosshair ticks
             knob.setStyle(Paint.Style.STROKE);
-            knob.setStrokeWidth(dp(3));
-            knob.setColor(0xFFFFFFFF);
+            knob.setStrokeWidth(dp(1.6f));
+            knob.setColor(0xE6FFFFFF);
             float in = kr * 0.55f, out = kr * 1.05f;
             c.drawLine(x - out, y, x - in, y, knob); c.drawLine(x + in, y, x + out, y, knob);
             c.drawLine(x, y - out, x, y - in, knob); c.drawLine(x, y + in, x, y + out, knob);
