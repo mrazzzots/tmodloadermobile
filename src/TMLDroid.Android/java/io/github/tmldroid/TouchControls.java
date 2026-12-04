@@ -734,11 +734,14 @@ public class TouchControls extends FrameLayout {
             // drop shadow so buttons stay readable over bright backgrounds (sky, snow)
             p.setColor(0x50000000);
             c.drawCircle(cx, cy + dp(2), r, p);
-            p.setColor(down ? 0xE8526FC8 : NAVY);
+            // vertical gradient disc: lighter top, deeper bottom
+            p.setShader(new android.graphics.LinearGradient(0, cy - r, 0, cy + r,
+                    down ? 0xF06A88DC : 0xE0405AA8, down ? 0xF0354D9C : 0xD8182250, android.graphics.Shader.TileMode.CLAMP));
             c.drawCircle(cx, cy, r, p);
-            // soft inner highlight on the upper half, like the mobile discs
-            p.setColor(down ? 0x30FFFFFF : 0x1EFFFFFF);
-            c.drawCircle(cx, cy - r * 0.18f, r * 0.78f, p);
+            p.setShader(null);
+            // glossy cap on the upper half
+            p.setColor(down ? 0x28FFFFFF : 0x18FFFFFF);
+            c.drawOval(cx - r * 0.72f, cy - r * 0.9f, cx + r * 0.72f, cy - r * 0.05f, p);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(dp(2));
             p.setColor(down ? 0xFFFFFFFF : RING);
@@ -752,12 +755,19 @@ public class TouchControls extends FrameLayout {
                 Paint.FontMetrics fm = p.getFontMetrics();
                 c.drawText(label, cx, cy - (fm.ascent + fm.descent) / 2f, p);
             } else {
+                // icon with a soft dark drop shadow for contrast
+                iconShadow = true;
+                c.save();
+                c.translate(0, dp(1.5f));
+                drawIcon(c, p, icon, cx, cy, r * 0.56f);
+                c.restore();
+                iconShadow = false;
                 drawIcon(c, p, icon, cx, cy, r * 0.56f);
             }
         }
     }
 
-    private android.graphics.Path path;
+    private boolean iconShadow; // drawIcon paints everything dark (shadow pass)
 
     private void stroke(Paint p, float s, int color) {
         p.setShader(null);
@@ -765,13 +775,13 @@ public class TouchControls extends FrameLayout {
         p.setStrokeWidth(Math.max(dp(1.5f), s * 0.2f));
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeJoin(Paint.Join.ROUND);
-        p.setColor(color);
+        p.setColor(iconShadow ? 0x70000000 : color);
     }
 
     private void fill(Paint p, int color) {
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(color);
+        p.setColor(iconShadow ? 0x70000000 : color);
     }
 
     /** Polyline in icon units (-1..1), optionally closed. */

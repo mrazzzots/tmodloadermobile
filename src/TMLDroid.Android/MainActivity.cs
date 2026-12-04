@@ -34,7 +34,7 @@ public class MainActivity : Activity
     TextView infoTerraria = null!, infoImported = null!, infoSize = null!, infoMods = null!, infoNote = null!;
     LinearLayout infoCard = null!;
     LinearLayout modsList = null!;
-    Button enableAllButton = null!, disableAllButton = null!;
+    Button enableAllButton = null!, disableAllButton = null!, setsButton = null!;
     Button importButton = null!, finishButton = null!, playButton = null!, shareButton = null!, modsButton = null!, scaleButton = null!;
 
     void UpdateScaleButton()
@@ -180,7 +180,10 @@ public class MainActivity : Activity
             bulk.AddView(b);
         }
         root.AddView(bulk);
-        var modsHint = Label("Выключенные моды не загружаются — так быстрее старт. Это тот же список, что в игре в меню «Моды».", 12f, Muted);
+        setsButton = MakeButton("Наборы модов", primary: false);
+        setsButton.Click += (_, _) => ShowModSets();
+        root.AddView(setsButton);
+        var modsHint = Label("Нажмите на мод — описание. Выключенные моды не загружаются, так быстрее старт. Это тот же список, что в игре в меню «Моды»; нужные зависимости включаются сами.", 12f, Muted);
         modsHint.SetPadding(Dp(4), 0, Dp(4), 0);
         root.AddView(modsHint);
 
@@ -287,18 +290,65 @@ public class MainActivity : Activity
             lp.SetMargins(0, Dp(4), 0, Dp(4));
             card.LayoutParameters = lp;
 
+            var icon = new ImageView(this);
+            var iconLp = new LinearLayout.LayoutParams(Dp(48), Dp(48));
+            iconLp.SetMargins(0, 0, Dp(12), 0);
+            icon.LayoutParameters = iconLp;
+            icon.SetScaleType(ImageView.ScaleType.FitCenter);
+            if (ModManager.Icon(mod) is { } png && Android.Graphics.BitmapFactory.DecodeByteArray(png, 0, png.Length) is { } bmp)
+            {
+                icon.SetImageBitmap(bmp);
+                if (!on) icon.ImageAlpha = 110;
+            }
+            else
+            {
+                icon.Background = Rounded(Android.Graphics.Color.ParseColor("#2C3440"), 10);
+            }
+            card.AddView(icon);
+
             var texts = new LinearLayout(this) { Orientation = Orientation.Vertical };
             texts.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
-            texts.AddView(Label(mod.Name, 16f, on ? Text : Muted, bold: true));
-            texts.AddView(Label($"v{mod.Version} · {ModManager.FormatSize(mod.Size)}", 12f, Muted));
+            texts.AddView(Label(mod.Title, 16f, on ? Text : Muted, bold: true));
+            var sub = $"v{mod.Version} · {ModManager.FormatSize(mod.Size)}" + (mod.Author.Length > 0 ? " · " + mod.Author : "");
+            var subLabel = Label(sub, 12f, Muted);
+            subLabel.SetMaxLines(1);
+            subLabel.Ellipsize = Android.Text.TextUtils.TruncateAt.End;
+            texts.AddView(subLabel);
             var works = ModManager.CompatOf(mod.Name) == ModManager.Compat.Works;
             var badge = Label(works ? "✓ проверен на Android" : "не проверен", 11f, works ? Accent : Warn, bold: works);
             badge.SetPadding(0, Dp(2), 0, 0);
             texts.AddView(badge);
+            if (on)
+            {
+                var (missing, off) = ModManager.DepIssues(mod, mods, enabled);
+                var problems = missing.Select(d => d + " — не установлен").Concat(off.Select(d => d + " — выключен")).ToList();
+                if (problems.Count > 0)
+                {
+                    var dep = Label("Нужен: " + string.Join(", ", problems), 12f, Android.Graphics.Color.ParseColor("#E5675F"), bold: true);
+                    dep.SetPadding(0, Dp(2), 0, 0);
+                    texts.AddView(dep);
+                }
+            }
+            if (mod.Description.Length > 0)
+            {
+                texts.Clickable = true;
+                texts.Click += (_, _) => new AlertDialog.Builder(this)
+                    .SetTitle(mod.Title)!
+                    .SetMessage($"{mod.Name} v{mod.Version}" + (mod.Author.Length > 0 ? $"\nАвтор: {mod.Author}" : "")
+                                + (mod.Deps.Length > 0 ? "\nТребует: " + string.Join(", ", mod.Deps) : "")
+                                + "\n\n" + ModManager.StripTags(mod.Description))!
+                    .SetPositiveButton("OK", (_, _) => { })!
+                    .Show();
+            }
             card.AddView(texts);
 
             var toggle = new Switch(this) { Checked = on };
-            toggle.CheckedChange += (_, e) => { ModManager.SetEnabled(mod.Name, e.IsChecked); modsList.Post(RenderMods); };
+            toggle.CheckedChange += (_, e) =>
+            {
+                var also = ModManager.SetEnabled(mod.Name, e.IsChecked);
+                if (also.Count > 0) Toast.MakeText(this, "Также включено: " + string.Join(", ", also), ToastLength.Long)!.Show();
+                modsList.Post(RenderMods);
+            };
             card.AddView(toggle);
 
             var del = new TextView(this) { Text = "✕", TextSize = 18f, Gravity = GravityFlags.Center };
@@ -313,6 +363,55 @@ public class MainActivity : Activity
             card.AddView(del);
             modsList.AddView(card);
         }
+    }
+
+    void ShowModSets()
+    {
+        var sets = ModManager.Sets();
+        var titles = sets.Keys.OrderBy(k => k).ToList();
+        var items = titles.Select(t => $"{t}  ({sets[t].Length} модов)").Append("+ Сохранить текущие включённые как набор…").ToArray();
+        new AlertDialog.Builder(this)
+            .SetTitle("Наборы модов")!
+            .SetItems(items, (_, e) =>
+            {
+                if (e.Which == titles.Count) { SaveModSetDialog(); return; }
+                var title = titles[e.Which];
+                new AlertDialog.Builder(this)
+                    .SetTitle(title)!
+                    .SetMessage(sets[title].Length == 0 ? "Пустой набор: все моды будут выключены." : string.Join("\n", sets[title]))!
+                    .SetPositiveButton("Включить этот набор", (_, _) =>
+                    {
+                        var missing = ModManager.ApplySet(title);
+                        status.Text = $"Набор «{title}» включён." + (missing.Count > 0 ? " Не установлены: " + string.Join(", ", missing) : "");
+                        RenderMods();
+                    })!
+                    .SetNeutralButton("Удалить", (_, _) => { ModManager.DeleteSet(title); status.Text = $"Набор «{title}» удалён."; })!
+                    .SetNegativeButton("Отмена", (_, _) => { })!
+                    .Show();
+            })!
+            .SetNegativeButton("Закрыть", (_, _) => { })!
+            .Show();
+    }
+
+    void SaveModSetDialog()
+    {
+        var input = new EditText(this) { Hint = "Например: Каламити" };
+        input.SetSingleLine(true);
+        var box = new FrameLayout(this);
+        box.SetPadding(Dp(20), Dp(8), Dp(20), 0);
+        box.AddView(input);
+        new AlertDialog.Builder(this)
+            .SetTitle("Название набора")!
+            .SetView(box)!
+            .SetPositiveButton("Сохранить", (_, _) =>
+            {
+                var title = input.Text?.Trim() ?? "";
+                if (title.Length == 0) return;
+                ModManager.SaveSet(title);
+                status.Text = $"Набор «{title}» сохранён ({ModManager.Enabled().Count} модов).";
+            })!
+            .SetNegativeButton("Отмена", (_, _) => { })!
+            .Show();
     }
 
     void PickModFiles()
