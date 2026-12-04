@@ -103,7 +103,15 @@ public static unsafe class GameEntry
         HostLog.Info("bundled " + typeof(Steamworks.SteamAPI).Assembly.FullName);
 
         string[] args = ["-tmlsavedirectory", Paths.Saves, "-savedirectory", Paths.Saves];
-        HostLog.Info("MonoLaunch.Main " + string.Join(' ', args));
+        // one-shot extras from the launcher ("Подключиться к серверу": -connect ip -port n [-pass x])
+        if (File.Exists(Paths.LaunchArgs))
+        {
+            var extra = File.ReadAllLines(Paths.LaunchArgs).Where(l => l.Length > 0).ToArray();
+            File.Delete(Paths.LaunchArgs);
+            args = [.. args, .. extra];
+        }
+        var shown = args.Select((a, i) => i > 0 && args[i - 1] == "-pass" ? "***" : a);
+        HostLog.Info("MonoLaunch.Main " + string.Join(' ', shown));
 
         // SDL's Java thread has a ~1 MB stack. Mono's JIT gives Terraria's giant methods
         // (Main.Initialize, SetDefaults switches with thousands of locals) frames of 100+ KB,

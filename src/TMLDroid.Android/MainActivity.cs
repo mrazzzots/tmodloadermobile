@@ -34,6 +34,8 @@ public class MainActivity : Activity
     TextView infoTerraria = null!, infoImported = null!, infoSize = null!, infoMods = null!, infoNote = null!;
     LinearLayout infoCard = null!;
     LinearLayout modsList = null!;
+    EditText serverField = null!, passField = null!;
+    Button joinButton = null!;
     Button enableAllButton = null!, disableAllButton = null!, setsButton = null!;
     Button importButton = null!, finishButton = null!, playButton = null!, shareButton = null!, modsButton = null!, scaleButton = null!;
 
@@ -141,7 +143,7 @@ public class MainActivity : Activity
         root.AddView(infoCard);
 
         playButton = MakeButton("▶  Играть", primary: true);
-        playButton.Click += (_, _) => Play();
+        playButton.Click += (_, _) => { pendingArgs = null; Play(); };
         root.AddView(playButton);
 
         status = Label("", 13f, Muted);
@@ -186,6 +188,24 @@ public class MainActivity : Activity
         var modsHint = Label("Нажмите на мод — описание. Выключенные моды не загружаются, так быстрее старт. Это тот же список, что в игре в меню «Моды»; нужные зависимости включаются сами.", 12f, Muted);
         modsHint.SetPadding(Dp(4), 0, Dp(4), 0);
         root.AddView(modsHint);
+
+        // ---- network ----
+        root.AddView(Section("Сеть"));
+        var prefs = GetSharedPreferences("launcher", FileCreationMode.Private)!;
+        serverField = Field("Адрес сервера: IP или IP:порт", prefs.GetString("server", "") ?? "", Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationUri);
+        passField = Field("Пароль (если есть)", prefs.GetString("serverPass", "") ?? "", Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationPassword);
+        root.AddView(serverField);
+        root.AddView(passField);
+        joinButton = MakeButton("Подключиться к серверу", primary: false);
+        joinButton.Click += (_, _) => Join();
+        root.AddView(joinButton);
+        var ip = LocalIp();
+        var netHint = Label("Сервер tModLoader на ПК (start-tModLoaderServer) с той же версией tModLoader и теми же модами. "
+                            + "Телефон и ПК — в одной Wi-Fi сети; на ПК разрешите порт в брандмауэре (по умолчанию 7777). "
+                            + "Можно и из игры: Мультиплеер → Подключиться по IP."
+                            + (ip != null ? $"\nIP этого телефона: {ip}" : ""), 12f, Muted);
+        netHint.SetPadding(Dp(4), 0, Dp(4), 0);
+        root.AddView(netHint);
 
         root.AddView(Section("Графика"));
         scaleButton = MakeButton("", primary: false);
@@ -253,6 +273,8 @@ public class MainActivity : Activity
         modsButton.Enabled = !busy && summary != null;
         modsButton.Alpha = modsButton.Enabled ? 1f : 0.4f;
         RenderMods();
+        joinButton.Enabled = playButton.Enabled;
+        joinButton.Alpha = playButton.Alpha;
         finishButton.Visibility = Importer.CanFinish ? ViewStates.Visible : ViewStates.Gone;
         finishButton.Enabled = !busy;
     }
@@ -507,6 +529,72 @@ public class MainActivity : Activity
         });
     }
 
+    EditText Field(string hint, string value, Android.Text.InputTypes type)
+    {
+        var e = new EditText(this) { Hint = hint, Text = value, InputType = type, TextSize = 15f };
+        e.SetSingleLine(true);
+        e.SetTextColor(Text);
+        e.SetHintTextColor(Muted);
+        e.Background = Rounded(Card, 12, Android.Graphics.Color.ParseColor("#2C3440"));
+        e.SetPadding(Dp(14), Dp(10), Dp(14), Dp(10));
+        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        lp.SetMargins(0, Dp(4), 0, Dp(4));
+        e.LayoutParameters = lp;
+        return e;
+    }
+
+    static string? LocalIp()
+    {
+        try
+        {
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                if (!ni.Name.StartsWith("wlan") && !ni.Name.StartsWith("eth") && !ni.Name.StartsWith("ap") && !ni.Name.StartsWith("swlan")) continue;
+                foreach (var a in ni.GetIPProperties().UnicastAddresses)
+                    if (a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) return a.Address.ToString();
+            }
+        }
+        catch (Exception e) { HostLog.Info("local ip: " + e.Message); }
+        return null;
+    }
+
+    /// <summary>"host", "host:port", "[v6]:port" -> (host, port); default port 7777.</summary>
+    static bool ParseServer(string text, out string host, out int port)
+    {
+        host = text.Trim(); port = 7777;
+        if (host.Length == 0) return false;
+        int colon = host.LastIndexOf(':');
+        bool v6 = host.Count(ch => ch == ':') > 1;
+        if (colon > 0 && (!v6 || host.Contains(']')))
+        {
+            if (!int.TryParse(host[(colon + 1)..], out port) || port is < 1 or > 65535) return false;
+            host = host[..colon].Trim('[', ']');
+        }
+        return host.Length > 0;
+    }
+
+    void Join()
+    {
+        var text = serverField.Text ?? "";
+        if (!ParseServer(text, out var host, out var port))
+        {
+            status.Text = "Введите адрес сервера, например 192.168.1.5 или 192.168.1.5:7777.";
+            return;
+        }
+        var pass = passField.Text ?? "";
+        GetSharedPreferences("launcher", FileCreationMode.Private)!.Edit()!
+            .PutString("server", text.Trim())!.PutString("serverPass", pass)!.Apply();
+        var lines = new List<string> { "-connect", host, "-port", port.ToString() };
+        if (pass.Length > 0) { lines.Add("-pass"); lines.Add(pass); }
+        pendingArgs = lines.ToArray();
+        HostLog.Info($"join requested: {host}:{port}");
+        status.Text = $"Подключение к {host}:{port}: выберите персонажа — игра зайдёт на сервер сама.";
+        Play();
+    }
+
+    string[]? pendingArgs;
+
     void Play()
     {
         var summary = Importer.Load();
@@ -528,6 +616,9 @@ public class MainActivity : Activity
         // One-shot token: Android recreates GameActivity after the process dies; only a launch
         // from this button may start tModLoader.
         File.WriteAllText(Paths.LaunchToken, DateTime.UtcNow.ToString("O"));
+        if (pendingArgs != null) File.WriteAllLines(Paths.LaunchArgs, pendingArgs);
+        else if (File.Exists(Paths.LaunchArgs)) File.Delete(Paths.LaunchArgs);
+        pendingArgs = null;
         var intent = new Intent(this, Java.Lang.Class.ForName("io.github.tmldroid.GameActivity"));
         StartActivity(intent);
     }

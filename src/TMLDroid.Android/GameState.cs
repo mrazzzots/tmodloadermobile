@@ -81,12 +81,14 @@ public static class GameState
         var queue = main?.GetMethod("QueueMainThreadAction", BindingFlags.Public | BindingFlags.Static, [typeof(Action)]);
         var frameRate = main?.GetField("frameRate", BindingFlags.Public | BindingFlags.Static);
         var inventory = main?.GetField("playerInventory", BindingFlags.Public | BindingFlags.Static);
+        var netMode = main?.GetField("netMode", BindingFlags.Public | BindingFlags.Static);
         var openOptions = tml.GetType("Terraria.IngameOptions")?.GetMethod("Open", BindingFlags.Public | BindingFlags.Static, Type.EmptyTypes);
         HostLog.Info($"GameState: loaded={loaded != null} gameMenu={gameMenu != null} zoom={zoom != null} queue={queue != null} options={openOptions != null}");
 
         new Thread(() =>
         {
             bool? last = null, lastInv = null;
+            int lastNet = -1;
             int tick = 0;
             while (true)
             {
@@ -124,6 +126,16 @@ public static class GameState
                     {
                         var inv = !(bool)gameMenu!.GetValue(null)! && (bool)inventory.GetValue(null)!;
                         if (inv != lastInv) { NotifyInventory(inv); lastInv = inv; }
+                    }
+
+                    if (netMode != null)
+                    {
+                        var nm = (int)netMode.GetValue(null)!;
+                        if (nm != lastNet)
+                        {
+                            if (lastNet != -1) HostLog.Info("net: " + (nm switch { 0 => "single player", 1 => "client (multiplayer)", 2 => "server", _ => nm.ToString() }));
+                            lastNet = nm;
+                        }
                     }
 
                     if (++tick % 5 != 0 || gameMenu == null) continue;
