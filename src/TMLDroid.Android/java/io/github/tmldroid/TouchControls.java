@@ -72,7 +72,7 @@ public class TouchControls extends FrameLayout {
         }
     }
 
-    private static final int LAYOUT_VERSION = 2;
+    private static final int LAYOUT_VERSION = 3;
     // mobile-HUD-like palette: navy discs with a light blue rim
     private static final int NAVY = 0xD0263470, RING = 0xFF6F8FD8, NAVY_DARK = 0x9018204A, KNOB = 0xFF2F4DA3;
     private Joystick joystick;
@@ -108,28 +108,31 @@ public class TouchControls extends FrameLayout {
         // left: movement stick, settings / interact / torch / smart cursor column, potions
         joystick = new Joystick(ctx);
         add(game, "stick", "Джойстик", joystick, 112, 0.19f, 0.75f);
-        add(game, "settings", "Настройки", iconAction("⚙", () -> command.accept(CMD_MENU)), 40, 0.06f, 0.40f);
+        add(game, "settings", "Настройки", iconAction(I_SETTINGS, () -> command.accept(CMD_MENU)), 40, 0.06f, 0.40f);
         add(game, "rmb", "Взаимодействие (ПКМ)", mouseRightButton(), 42, 0.078f, 0.655f);
-        add(game, "torch", "Факел", iconAction("🔥", this::quickTorch), 32, 0.07f, 0.80f);
-        add(game, "smart", "Умный курсор", iconKey("⌖", KeyEvent.KEYCODE_CTRL_LEFT), 38, 0.085f, 0.91f);
-        add(game, "heal", "Лечение", iconKey("❤", KeyEvent.KEYCODE_H), 42, 0.26f, 0.57f);
-        add(game, "mana", "Мана", iconKey("💧", KeyEvent.KEYCODE_J), 36, 0.283f, 0.73f);
-        add(game, "buff", "Баффы", iconKey("⚗", KeyEvent.KEYCODE_B), 40, 0.277f, 0.893f);
-        add(game, "zoomout", "Отдалить", iconAction("🔍−", () -> command.accept(CMD_ZOOM_OUT)), 28, 0.315f, 0.912f);
+        add(game, "torch", "Факел", iconAction(I_TORCH, this::quickTorch), 32, 0.07f, 0.80f);
+        add(game, "smart", "Умный курсор", iconKey(I_SMART, KeyEvent.KEYCODE_CTRL_LEFT), 38, 0.085f, 0.91f);
+        add(game, "heal", "Лечение", iconKey(I_HEAL, KeyEvent.KEYCODE_H), 42, 0.26f, 0.57f);
+        add(game, "mana", "Мана", iconKey(I_MANA, KeyEvent.KEYCODE_J), 36, 0.283f, 0.73f);
+        add(game, "buff", "Баффы", iconKey(I_BUFF, KeyEvent.KEYCODE_B), 40, 0.277f, 0.893f);
+        add(game, "zoomout", "Отдалить", iconAction(I_ZOOM_OUT, () -> command.accept(CMD_ZOOM_OUT)), 28, 0.315f, 0.912f);
         // right: attack stick with jump, hook, dash, use, mount around it
         add(game, "aim", "Атака (ЛКМ)", new AimStick(ctx), 112, 0.796f, 0.77f);
-        add(game, "jump", "Прыжок", iconKey("⏫", KeyEvent.KEYCODE_SPACE), 54, 0.904f, 0.62f);
-        add(game, "hook", "Крюк", iconKey("🪝", KeyEvent.KEYCODE_E), 44, 0.725f, 0.59f);
-        add(game, "dash", "Рывок", iconAction("⏩", this::dash), 40, 0.81f, 0.525f);
+        add(game, "jump", "Прыжок", iconKey(I_JUMP, KeyEvent.KEYCODE_SPACE), 54, 0.904f, 0.62f);
+        add(game, "hook", "Джойстик крюка", new HookStick(ctx), 66, 0.712f, 0.565f);
+        add(game, "dash", "Рывок", iconAction(I_DASH, this::dash), 40, 0.81f, 0.525f);
         add(game, "use", "Использовать", useButton(), 36, 0.68f, 0.765f);
-        add(game, "mount", "Маунт", iconKey("🐎", KeyEvent.KEYCODE_R), 36, 0.917f, 0.835f);
-        add(game, "zoomin", "Приблизить", iconAction("🔍+", () -> command.accept(CMD_ZOOM_IN)), 28, 0.688f, 0.945f);
-        add(game, "autosel", "Автовыбор", iconKey("🔧", KeyEvent.KEYCODE_SHIFT_LEFT), 34, 0.742f, 0.945f);
-        add(game, "throw", "Выбросить", iconKey("⤓", KeyEvent.KEYCODE_T), 34, 0.90f, 0.945f);
+        add(game, "mount", "Маунт", iconKey(I_MOUNT, KeyEvent.KEYCODE_R), 36, 0.917f, 0.835f);
+        add(game, "zoomin", "Приблизить", iconAction(I_ZOOM_IN, () -> command.accept(CMD_ZOOM_IN)), 28, 0.688f, 0.945f);
+        add(game, "autosel", "Автовыбор", iconKey(I_AUTO, KeyEvent.KEYCODE_SHIFT_LEFT), 34, 0.742f, 0.945f);
+        add(game, "throw", "Выбросить", iconKey(I_THROW, KeyEvent.KEYCODE_T), 34, 0.90f, 0.945f);
         // top: inventory under the hotbar, chat and map on the right edge
-        add(game, "inv", "Инвентарь", iconKey("🎒", KeyEvent.KEYCODE_ESCAPE), 40, 0.035f, 0.17f);
-        add(game, "chat", "Чат", iconKey("💬", KeyEvent.KEYCODE_ENTER), 32, 0.972f, 0.42f);
-        add(game, "map", "Карта", iconKey("🗺", KeyEvent.KEYCODE_M), 32, 0.972f, 0.52f);
+        add(game, "inv", "Инвентарь", iconKey(I_INV, KeyEvent.KEYCODE_ESCAPE), 40, 0.035f, 0.17f);
+        add(game, "chat", "Чат", iconKey(I_CHAT, KeyEvent.KEYCODE_ENTER), 32, 0.972f, 0.42f);
+        add(game, "map", "Карта", iconKey(I_MAP, KeyEvent.KEYCODE_M), 32, 0.972f, 0.52f);
+        // hotbar slot switching (mouse wheel), next to the inventory button
+        add(game, "prev", "Слот назад", iconAction(I_PREV, () -> wheel(1)), 34, 0.088f, 0.17f);
+        add(game, "next", "Слот вперёд", iconAction(I_NEXT, () -> wheel(-1)), 34, 0.131f, 0.17f);
 
         // user-made buttons (editor "+ Кнопка"): any key, e.g. a mod's hotkey
         loadCustom();
@@ -488,15 +491,31 @@ public class TouchControls extends FrameLayout {
     private static void keyDown(int keycode) { SDLActivity.onNativeKeyDown(keycode); }
     private static void keyUp(int keycode) { SDLActivity.onNativeKeyUp(keycode); }
 
+    /** Pressed look: brighter disc + full opacity while held. */
+    private void press(View v, boolean down) {
+        v.setPressed(down);
+        v.setAlpha(down ? 1f : opacity);
+    }
+
+    private static void wheel(int direction) {
+        SDLActivity.onNativeMouse(0, MOUSE_ACTION_SCROLL, 0, direction, false);
+    }
+
     private View keyButton(String label, int keycode, int textSp) {
-        TextView b = text(label, textSp);
-        styleButton(b);
+        return keyView(new Btn(getContext(), 0, label, textSp), keycode);
+    }
+
+    private View iconKey(int icon, int keycode) {
+        return keyView(new Btn(getContext(), icon, null, 0), keycode);
+    }
+
+    private View keyView(View b, int keycode) {
         b.setOnTouchListener((v, e) -> {
             if (editTouch(v, e)) return true;
             switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN: keyDown(keycode); v.setAlpha(1f); break;
+                case MotionEvent.ACTION_DOWN: keyDown(keycode); press(v, true); break;
                 case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL: keyUp(keycode); v.setAlpha(opacity); break;
+                case MotionEvent.ACTION_CANCEL: keyUp(keycode); press(v, false); break;
             }
             return true;
         });
@@ -504,8 +523,7 @@ public class TouchControls extends FrameLayout {
     }
 
     private View actionButton(String label, Runnable action, int textSp, boolean editorButton) {
-        TextView b = text(label, textSp);
-        styleButton(b);
+        Btn b = new Btn(getContext(), 0, label, textSp);
         b.setOnTouchListener((v, e) -> {
             if (editTouch(v, e)) return true;
             if (e.getActionMasked() == MotionEvent.ACTION_UP) action.run();
@@ -514,39 +532,32 @@ public class TouchControls extends FrameLayout {
         return b;
     }
 
-    private View iconKey(String icon, int keycode) {
-        return keyButton(icon, keycode, icon.length() > 2 ? 13 : 18);
-    }
-
-    private View iconAction(String icon, Runnable action) {
-        TextView b = text(icon, icon.length() > 2 ? 12 : 18);
-        styleButton(b);
+    private View iconAction(int icon, Runnable action) {
+        Btn b = new Btn(getContext(), icon, null, 0);
         b.setOnTouchListener((v, e) -> {
             if (editTouch(v, e)) return true;
             switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN: v.setAlpha(1f); action.run(); break;
+                case MotionEvent.ACTION_DOWN: press(v, true); action.run(); break;
                 case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL: v.setAlpha(opacity); break;
+                case MotionEvent.ACTION_CANCEL: press(v, false); break;
             }
             return true;
         });
         return b;
     }
 
-    /** Use the held item where the cursor already is (last aim), without moving it. */
     private View useButton() {
-        TextView b = text("⚔", 16);
-        styleButton(b);
+        Btn b = new Btn(getContext(), I_USE, null, 0);
         b.setOnTouchListener((v, e) -> {
             if (editTouch(v, e)) return true;
             float x = lastTouchX >= 0 ? lastTouchX : getWidth() / 2f + dp(60) * moveDir;
             float y = lastTouchY >= 0 ? lastTouchY : getHeight() / 2f;
             switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN: mouseButton(MOUSE_BUTTON_LEFT, true, x, y); v.setAlpha(1f); break;
+                case MotionEvent.ACTION_DOWN: mouseButton(MOUSE_BUTTON_LEFT, true, x, y); press(v, true); break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     ui.postDelayed(() -> mouseButton(MOUSE_BUTTON_LEFT, false, x, y), 40);
-                    v.setAlpha(opacity);
+                    press(v, false);
                     break;
             }
             return true;
@@ -580,8 +591,7 @@ public class TouchControls extends FrameLayout {
     }
 
     private View mouseRightButton() {
-        TextView b = text("🚪", 18);
-        styleButton(b);
+        Btn b = new Btn(getContext(), I_INTERACT, null, 0);
         b.setOnTouchListener((v, e) -> {
             if (editTouch(v, e)) return true;
             switch (e.getActionMasked()) {
@@ -592,7 +602,7 @@ public class TouchControls extends FrameLayout {
                     float x = lastTouchX >= 0 ? lastTouchX : getWidth() / 2f;
                     float y = lastTouchY >= 0 ? lastTouchY : getHeight() / 2f;
                     mouseButton(MOUSE_BUTTON_RIGHT, true, x, y);
-                    v.setAlpha(1f);
+                    press(v, true);
                     break;
                 }
                 case MotionEvent.ACTION_UP:
@@ -600,7 +610,7 @@ public class TouchControls extends FrameLayout {
                     final float x = lastTouchX >= 0 ? lastTouchX : getWidth() / 2f;
                     final float y = lastTouchY >= 0 ? lastTouchY : getHeight() / 2f;
                     ui.postDelayed(() -> mouseButton(MOUSE_BUTTON_RIGHT, false, x, y), 40);
-                    v.setAlpha(opacity);
+                    press(v, false);
                     break;
                 }
             }
@@ -677,6 +687,347 @@ public class TouchControls extends FrameLayout {
         path.close();
         p.setStyle(Paint.Style.FILL);
         c.drawPath(path, p);
+    }
+
+
+    // ------------------------------------------------------------------ mobile-style buttons and icons
+
+    private static final int I_JUMP = 1, I_HOOK = 2, I_DASH = 3, I_USE = 4, I_MOUNT = 5, I_ZOOM_IN = 6,
+            I_ZOOM_OUT = 7, I_AUTO = 8, I_THROW = 9, I_INV = 10, I_CHAT = 11, I_MAP = 12, I_SETTINGS = 13,
+            I_INTERACT = 14, I_TORCH = 15, I_SMART = 16, I_HEAL = 17, I_MANA = 18, I_BUFF = 19,
+            I_PREV = 20, I_NEXT = 21;
+
+    /** Round HUD button: translucent navy disc, light blue rim, white vector icon (or a text label). */
+    private final class Btn extends View {
+        final int icon;
+        final String label;
+        final float sp;
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Btn(Context ctx, int icon, String label, float sp) {
+            super(ctx);
+            this.icon = icon; this.label = label; this.sp = sp;
+            setClickable(true);
+        }
+
+        @Override
+        protected void drawableStateChanged() {
+            super.drawableStateChanged();
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) - dp(1.5f);
+            boolean down = isPressed();
+            p.setShader(null);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(down ? 0xE8526FC8 : NAVY);
+            c.drawCircle(cx, cy, r, p);
+            // soft inner highlight on the upper half, like the mobile discs
+            p.setColor(down ? 0x30FFFFFF : 0x1EFFFFFF);
+            c.drawCircle(cx, cy - r * 0.18f, r * 0.78f, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(2));
+            p.setColor(down ? 0xFFFFFFFF : RING);
+            c.drawCircle(cx, cy, r, p);
+            if (label != null) {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.WHITE);
+                p.setFakeBoldText(true);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, getResources().getDisplayMetrics()));
+                Paint.FontMetrics fm = p.getFontMetrics();
+                c.drawText(label, cx, cy - (fm.ascent + fm.descent) / 2f, p);
+            } else {
+                drawIcon(c, p, icon, cx, cy, r * 0.56f);
+            }
+        }
+    }
+
+    private android.graphics.Path path;
+
+    private void stroke(Paint p, float s, int color) {
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(dp(1.5f), s * 0.2f));
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        p.setColor(color);
+    }
+
+    private void fill(Paint p, int color) {
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(color);
+    }
+
+    /** Polyline in icon units (-1..1), optionally closed. */
+    private android.graphics.Path poly(float cx, float cy, float s, boolean close, float... xy) {
+        android.graphics.Path q = new android.graphics.Path();
+        for (int i = 0; i < xy.length; i += 2) {
+            float x = cx + xy[i] * s, y = cy + xy[i + 1] * s;
+            if (i == 0) q.moveTo(x, y); else q.lineTo(x, y);
+        }
+        if (close) q.close();
+        return q;
+    }
+
+    private void chevron(Canvas c, Paint p, float cx, float cy, float s, float ox, float oy, int dir) {
+        // dir: 0 up, 1 right, 2 down, 3 left
+        float a = 0.55f, b = 0.32f;
+        float[] pts;
+        switch (dir) {
+            case 0: pts = new float[] { ox - a, oy + b, ox, oy - b, ox + a, oy + b }; break;
+            case 1: pts = new float[] { ox - b, oy - a, ox + b, oy, ox - b, oy + a }; break;
+            case 2: pts = new float[] { ox - a, oy - b, ox, oy + b, ox + a, oy - b }; break;
+            default: pts = new float[] { ox + b, oy - a, ox - b, oy, ox + b, oy + a }; break;
+        }
+        c.drawPath(poly(cx, cy, s, false, pts), p);
+    }
+
+    private void drawIcon(Canvas c, Paint p, int id, float cx, float cy, float s) {
+        final int W = 0xFFFFFFFF;
+        android.graphics.RectF rf = new android.graphics.RectF();
+        switch (id) {
+            case I_JUMP:
+                stroke(p, s * 1.1f, W);
+                chevron(c, p, cx, cy, s, 0, -0.3f, 0);
+                chevron(c, p, cx, cy, s, 0, 0.35f, 0);
+                break;
+            case I_DASH:
+                stroke(p, s * 1.1f, W);
+                chevron(c, p, cx, cy, s, -0.3f, 0, 1);
+                chevron(c, p, cx, cy, s, 0.35f, 0, 1);
+                break;
+            case I_PREV:
+                stroke(p, s * 1.2f, W);
+                chevron(c, p, cx, cy, s, -0.05f, 0, 3);
+                break;
+            case I_NEXT:
+                stroke(p, s * 1.2f, W);
+                chevron(c, p, cx, cy, s, 0.05f, 0, 1);
+                break;
+            case I_HOOK: {
+                stroke(p, s, 0xFFA6E58A);
+                c.drawLine(cx + 0.3f * s, cy - 0.7f * s, cx + 0.3f * s, cy + 0.25f * s, p);
+                rf.set(cx - 0.6f * s, cy - 0.2f * s, cx + 0.3f * s, cy + 0.7f * s);
+                c.drawArc(rf, 0, 180, false, p);
+                c.drawLine(cx - 0.6f * s, cy + 0.25f * s, cx - 0.35f * s, cy - 0.05f * s, p);
+                c.drawCircle(cx + 0.3f * s, cy - 0.82f * s, s * 0.14f, p);
+                break;
+            }
+            case I_USE: // sword
+                stroke(p, s * 1.1f, W);
+                c.drawLine(cx - 0.45f * s, cy + 0.45f * s, cx + 0.75f * s, cy - 0.75f * s, p);
+                c.drawLine(cx - 0.7f * s, cy + 0.15f * s, cx - 0.15f * s, cy + 0.7f * s, p);
+                c.drawLine(cx - 0.45f * s, cy + 0.45f * s, cx - 0.8f * s, cy + 0.8f * s, p);
+                break;
+            case I_MOUNT: // horseshoe
+                stroke(p, s * 1.3f, 0xFFE9C46A);
+                rf.set(cx - 0.62f * s, cy - 0.7f * s, cx + 0.62f * s, cy + 0.55f * s);
+                c.drawArc(rf, 125, 290, false, p);
+                break;
+            case I_ZOOM_IN:
+            case I_ZOOM_OUT:
+                stroke(p, s, W);
+                c.drawCircle(cx - 0.15f * s, cy - 0.15f * s, 0.52f * s, p);
+                c.drawLine(cx + 0.25f * s, cy + 0.25f * s, cx + 0.75f * s, cy + 0.75f * s, p);
+                p.setStrokeWidth(Math.max(dp(1.2f), s * 0.15f));
+                c.drawLine(cx - 0.42f * s, cy - 0.15f * s, cx + 0.12f * s, cy - 0.15f * s, p);
+                if (id == I_ZOOM_IN) c.drawLine(cx - 0.15f * s, cy - 0.42f * s, cx - 0.15f * s, cy + 0.12f * s, p);
+                break;
+            case I_AUTO: // pickaxe
+                stroke(p, s * 1.1f, 0xFFC9D1E0);
+                c.drawLine(cx - 0.6f * s, cy + 0.7f * s, cx + 0.3f * s, cy - 0.2f * s, p);
+                stroke(p, s * 1.2f, 0xFFF2C14E);
+                rf.set(cx - 0.55f * s, cy - 0.95f * s, cx + 0.95f * s, cy + 0.55f * s);
+                c.drawArc(rf, 200, 140, false, p);
+                break;
+            case I_THROW:
+                stroke(p, s * 1.1f, W);
+                c.drawLine(cx, cy - 0.75f * s, cx, cy + 0.3f * s, p);
+                chevron(c, p, cx, cy, s, 0, 0.1f, 2);
+                c.drawLine(cx - 0.65f * s, cy + 0.75f * s, cx + 0.65f * s, cy + 0.75f * s, p);
+                break;
+            case I_INV: // chest
+                fill(p, 0xFF9A6233);
+                rf.set(cx - 0.8f * s, cy - 0.55f * s, cx + 0.8f * s, cy + 0.65f * s);
+                c.drawRoundRect(rf, s * 0.18f, s * 0.18f, p);
+                stroke(p, s * 0.8f, 0xFFF2C14E);
+                c.drawRoundRect(rf, s * 0.18f, s * 0.18f, p);
+                c.drawLine(cx - 0.8f * s, cy - 0.05f * s, cx + 0.8f * s, cy - 0.05f * s, p);
+                fill(p, 0xFFF2C14E);
+                rf.set(cx - 0.15f * s, cy - 0.2f * s, cx + 0.15f * s, cy + 0.2f * s);
+                c.drawRect(rf, p);
+                break;
+            case I_CHAT:
+                stroke(p, s * 0.9f, W);
+                rf.set(cx - 0.85f * s, cy - 0.65f * s, cx + 0.85f * s, cy + 0.4f * s);
+                c.drawRoundRect(rf, s * 0.3f, s * 0.3f, p);
+                c.drawPath(poly(cx, cy, s, false, -0.35f, 0.4f, -0.55f, 0.8f, 0.05f, 0.4f), p);
+                fill(p, W);
+                for (int i = -1; i <= 1; i++) c.drawCircle(cx + i * 0.38f * s, cy - 0.12f * s, s * 0.1f, p);
+                break;
+            case I_MAP:
+                fill(p, 0xFFE6D3A3);
+                c.drawPath(poly(cx, cy, s, true, -0.85f, -0.55f, -0.28f, -0.75f, 0.28f, -0.55f, 0.85f, -0.75f,
+                        0.85f, 0.6f, 0.28f, 0.8f, -0.28f, 0.6f, -0.85f, 0.8f), p);
+                stroke(p, s * 0.6f, 0xFF7A5A2E);
+                c.drawLine(cx - 0.28f * s, cy - 0.75f * s, cx - 0.28f * s, cy + 0.6f * s, p);
+                c.drawLine(cx + 0.28f * s, cy - 0.55f * s, cx + 0.28f * s, cy + 0.8f * s, p);
+                fill(p, 0xFFD9443B);
+                c.drawCircle(cx + 0.55f * s, cy - 0.1f * s, s * 0.14f, p);
+                break;
+            case I_SETTINGS: { // hammer, like the mobile crafting/settings key
+                stroke(p, s * 1.1f, 0xFFB58654);
+                c.drawLine(cx - 0.6f * s, cy + 0.7f * s, cx + 0.2f * s, cy - 0.1f * s, p);
+                fill(p, 0xFFC9D1E0);
+                c.save();
+                c.rotate(45, cx + 0.3f * s, cy - 0.3f * s);
+                rf.set(cx - 0.2f * s, cy - 0.55f * s, cx + 0.8f * s, cy - 0.05f * s);
+                c.drawRoundRect(rf, s * 0.08f, s * 0.08f, p);
+                c.restore();
+                break;
+            }
+            case I_INTERACT: // door
+                fill(p, 0xFF8B5A2B);
+                rf.set(cx - 0.5f * s, cy - 0.85f * s, cx + 0.5f * s, cy + 0.85f * s);
+                c.drawRect(rf, p);
+                stroke(p, s * 0.7f, 0xFFD9A066);
+                c.drawRect(rf, p);
+                c.drawLine(cx, cy - 0.85f * s, cx, cy + 0.85f * s, p);
+                fill(p, 0xFFF2C14E);
+                c.drawCircle(cx + 0.28f * s, cy + 0.05f * s, s * 0.1f, p);
+                break;
+            case I_TORCH: {
+                stroke(p, s, 0xFF9A6233);
+                c.drawLine(cx, cy + 0.85f * s, cx, cy - 0.05f * s, p);
+                android.graphics.Path f = new android.graphics.Path();
+                f.moveTo(cx, cy - 0.95f * s);
+                f.quadTo(cx + 0.55f * s, cy - 0.3f * s, cx, cy + 0.05f * s);
+                f.quadTo(cx - 0.55f * s, cy - 0.3f * s, cx, cy - 0.95f * s);
+                fill(p, 0xFFFF8A2A);
+                c.drawPath(f, p);
+                fill(p, 0xFFFFE066);
+                c.drawCircle(cx, cy - 0.25f * s, s * 0.17f, p);
+                break;
+            }
+            case I_SMART:
+                stroke(p, s * 0.9f, W);
+                c.drawPath(poly(cx, cy, s, true, 0, -0.85f, 0.85f, 0, 0, 0.85f, -0.85f, 0), p);
+                fill(p, 0xFFFFD84A);
+                c.drawPath(poly(cx, cy, s, true, 0, -0.35f, 0.35f, 0, 0, 0.35f, -0.35f, 0), p);
+                break;
+            case I_HEAL: {
+                android.graphics.Path h = new android.graphics.Path();
+                h.moveTo(cx, cy + 0.8f * s);
+                h.cubicTo(cx - 1.15f * s, cy + 0.0f * s, cx - 0.6f * s, cy - 0.95f * s, cx, cy - 0.35f * s);
+                h.cubicTo(cx + 0.6f * s, cy - 0.95f * s, cx + 1.15f * s, cy + 0.0f * s, cx, cy + 0.8f * s);
+                fill(p, 0xFFE5323B);
+                c.drawPath(h, p);
+                fill(p, 0x80FFFFFF);
+                c.drawCircle(cx - 0.4f * s, cy - 0.3f * s, s * 0.13f, p);
+                break;
+            }
+            case I_MANA: {
+                float[] st = new float[20];
+                for (int i = 0; i < 10; i++) {
+                    double a = Math.toRadians(-90 + i * 36);
+                    float rr = (i % 2 == 0) ? 0.95f : 0.42f;
+                    st[i * 2] = (float) Math.cos(a) * rr; st[i * 2 + 1] = (float) Math.sin(a) * rr + 0.05f;
+                }
+                fill(p, 0xFF3D7CF2);
+                c.drawPath(poly(cx, cy, s, true, st), p);
+                stroke(p, s * 0.5f, 0xFFB9D3FF);
+                c.drawPath(poly(cx, cy, s, true, st), p);
+                break;
+            }
+            case I_BUFF: { // flask
+                android.graphics.Path fl = poly(cx, cy, s, true, -0.2f, -0.85f, 0.2f, -0.85f, 0.2f, -0.3f,
+                        0.7f, 0.65f, 0.6f, 0.85f, -0.6f, 0.85f, -0.7f, 0.65f, -0.2f, -0.3f);
+                fill(p, 0xFF4CC46A);
+                c.save();
+                c.clipRect(cx - s, cy + 0.1f * s, cx + s, cy + s);
+                c.drawPath(fl, p);
+                c.restore();
+                stroke(p, s * 0.7f, W);
+                c.drawPath(fl, p);
+                break;
+            }
+        }
+    }
+
+    /** Grapple stick (mobile): drag to aim the hook, release to throw it that way; a tap throws at the cursor. */
+    private final class HookStick extends View {
+        private final Paint base = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint knob = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float kx, ky, mx, my;
+        private int pointer = -1;
+        private boolean aimed;
+
+        HookStick(Context ctx) { super(ctx); }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy);
+            boolean active = pointer != -1;
+            if (active) drawBase(c, base, cx, cy, r, true);
+            float kr = active ? r * 0.5f : r * 0.62f, x = cx + kx, y = cy + ky;
+            drawKnob(c, knob, x, y, kr);
+            drawIcon(c, knob, I_HOOK, x, y, kr * 0.55f);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            if (editTouch(this, e)) return true;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    if (pointer == -1) {
+                        pointer = e.getPointerId(e.getActionIndex());
+                        aimed = false;
+                        invalidate();
+                    }
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    int i = e.findPointerIndex(pointer);
+                    if (i >= 0) move(e.getX(i), e.getY(i));
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_POINTER_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (e.getActionMasked() == MotionEvent.ACTION_CANCEL || e.getPointerId(e.getActionIndex()) == pointer) {
+                        pointer = -1;
+                        if (e.getActionMasked() != MotionEvent.ACTION_CANCEL) fire();
+                        kx = ky = 0;
+                        invalidate();
+                    }
+                    return true;
+            }
+            return true;
+        }
+
+        private void move(float x, float y) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy);
+            float dx = x - cx, dy = y - cy, len = (float) Math.hypot(dx, dy);
+            if (len > r) { dx = dx / len * r; dy = dy / len * r; len = r; }
+            kx = dx; ky = dy;
+            invalidate();
+            if (len < r * 0.3f) return;
+            aimed = true;
+            float sw = TouchControls.this.getWidth(), sh = TouchControls.this.getHeight();
+            mx = sw / 2f + dx / len * sh * 0.4f;
+            my = sh / 2f + dy / len * sh * 0.4f;
+            mouse(mouseState, MOUSE_ACTION_MOVE, mx, my); // the hook flies toward the cursor
+        }
+
+        private void fire() {
+            if (aimed) mouse(mouseState, MOUSE_ACTION_MOVE, mx, my);
+            ui.postDelayed(() -> keyDown(KeyEvent.KEYCODE_E), 20);
+            ui.postDelayed(() -> keyUp(KeyEvent.KEYCODE_E), 100);
+        }
     }
 
     private int dp(float v) {
